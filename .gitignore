@@ -1,4 +1,5 @@
 git_token
+*.tmp
 *.env
 .env.*
 Thumbs.db

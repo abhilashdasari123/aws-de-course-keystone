@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Day 1 — Python Setup &amp; Data Structures | KeystoneEduTech</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body { font-feature-settings: 'ss01' on; }
+    .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); }
+    .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+    .py-block, .term-block { position: relative; }
+    .py-copy, .term-copy {
+      position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    }
+    pre.py-text, pre.term-text {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 0.72rem;
+      line-height: 1.55;
+    }
+    pre.term-text { color: #a1a1aa; }
+    .py-text .kw { color: #c4b5fd; font-weight: 600; }
+    .py-text .kw2 { color: #67e8f9; font-weight: 500; }
+    .py-text .fn { color: #7dd3fc; }
+    .py-text .str { color: #86efac; }
+    .py-text .cmt { color: #71717a; font-style: italic; }
+    .py-text .num { color: #fcd34d; }
+    .py-text .builtin { color: #fb923c; font-weight: 500; }
+    .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+    .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.35rem 0.5rem; text-align: left; }
+    .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+    .data-tbl td { font-size: 0.78rem; }
+    .step-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 1.75rem; height: 1.75rem; border-radius: 0.5rem;
+      background: rgba(250, 204, 21, 0.15); border: 1px solid rgb(250 204 21 / 0.45);
+      color: rgb(253 224 71); font-size: 0.75rem; font-weight: 600; margin-right: 0.5rem;
+    }
+    details summary { cursor: pointer; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+    details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+    details.interview-accordion > summary {
+      padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+      display: flex; align-items: flex-start; gap: 0.75rem;
+    }
+    details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+    details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+    details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+    .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+    .badge-medium { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(69 26 3 / 0.5); color: rgb(251 191 36); border: 1px solid rgb(245 158 11 / 0.4); flex-shrink: 0; }
+    .badge-hard { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(76 5 25 / 0.45); color: rgb(251 113 133); border: 1px solid rgb(244 63 94 / 0.4); flex-shrink: 0; }
+  </style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 2 day list">
+          Week 2 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-yellow-500/20 text-yellow-400 font-mono text-xs">1</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="hidden lg:flex flex-wrap items-center gap-1 text-sm">
+        <a href="#setup" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800/80">Setup &amp; venv</a>
+        <a href="#primitives" class="px-2.5 py-1.5 rounded-md text-yellow-300/80 hover:text-white hover:bg-yellow-500/10">Variables &amp; Operators</a>
+        <a href="#structures" class="px-2.5 py-1.5 rounded-md text-purple-300/80 hover:text-white hover:bg-purple-500/10">Data Structures</a>
+        <a href="#comprehensions" class="px-2.5 py-1.5 rounded-md text-cyan-300/80 hover:text-white hover:bg-cyan-500/10">Comprehensions</a>
+        <a href="#labs" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800/80">Mini-Lab</a>
+        <a href="#interview" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10">Interview Prep</a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#eab308" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-yellow-400 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../../index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course home</a>
+      </div>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(234,179,8,0.12),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(167,139,250,0.12),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-yellow-400 text-sm font-medium tracking-wide uppercase mb-3">Week 2 · Day 1 · Python Foundations</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        Python Setup, Core Syntax &amp; Data Structures for Pipelines
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Section 3: Python for Data Engineers (1 of 5) · ~50-minute session</p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        In Week 1 you told the <strong class="font-medium text-zinc-300">database</strong> what to return with declarative SQL.
+        Python is SQL’s <strong class="font-medium text-zinc-300">imperative twin</strong>: you spell out each step—read a row, clean a field, skip bad records—in the order your pipeline needs.
+        This week we run one continuous <strong class="font-medium text-zinc-300">mini-project</strong>:
+        <span class="text-yellow-300/90">Days 1–3</span> clean messy order dicts on your laptop,
+        <span class="text-amber-300/90">Day 4</span> adds logging and error handling,
+        <span class="text-emerald-300/90">Day 5</span> writes Parquet to S3 for Athena.
+        Today you install Python safely in a virtual environment and learn the four containers every ETL script touches.
+      </p>
+      <div class="flex flex-wrap gap-3 mt-10">
+        <a href="#setup" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-semibold text-sm transition-colors">
+          Start with setup
+        </a>
+        <a href="#labs" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-zinc-600 text-zinc-200 hover:bg-zinc-800 font-semibold text-sm transition-colors">
+          Pipeline Day 1 lab
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section id="setup" class="scroll-mt-20 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-yellow-400/90">Module 1 · ~12 min</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Zero-to-ready: Python &amp; virtual environments</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Before you <code class="font-mono text-zinc-300">pip install</code> anything, confirm Python is on your machine and reachable from the Cursor/VS Code terminal (that means it’s on your <strong class="text-zinc-300">PATH</strong>).
+      </p>
+      <ul class="mt-6 space-y-3 text-sm text-zinc-300 max-w-3xl list-none">
+        <li class="flex gap-3 items-start"><span class="step-num">1</span><span>Open the integrated terminal in Cursor (<kbd class="px-1 rounded bg-zinc-800 text-xs">Ctrl+`</kbd>) and run <code class="font-mono text-yellow-200/90">python --version</code> or <code class="font-mono text-yellow-200/90">python3 --version</code>. You want <strong class="text-zinc-200">3.10+</strong>.</span></li>
+        <li class="flex gap-3 items-start"><span class="step-num">2</span><span>If the command is not found, install Python from <a href="https://www.python.org/downloads/" class="text-sky-300 hover:underline">python.org</a> (Windows: tick “Add Python to PATH”).</span></li>
+        <li class="flex gap-3 items-start"><span class="step-num">3</span><span>Create a project folder for this week’s pipeline, <strong class="text-zinc-200">cd</strong> into it, then isolate dependencies with <code class="font-mono text-zinc-300">.venv</code>—never install pandas globally for one course and break another project.</span></li>
+      </ul>
+
+      <figure class="mt-10 rounded-2xl border border-rose-500/25 overflow-hidden bg-zinc-900/50 max-w-4xl">
+        <img src="assets/py_day01_venv_isolation.png" width="1200" height="675" alt="Why virtual environments are mandatory" class="w-full h-auto block" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800">Each project gets its own <code class="font-mono">.venv</code> so pandas 1.5 and pandas 2.2 can coexist on one laptop.</figcaption>
+      </figure>
+
+      <div class="grid lg:grid-cols-2 gap-6 mt-10 max-w-5xl">
+        <div>
+          <h3 class="text-sm font-semibold text-zinc-200 mb-2">Windows (PowerShell)</h3>
+          <div class="term-block rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24 relative">
+            <button type="button" class="term-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="term-win">Copy</button>
+            <pre id="term-win" class="term-text"></pre>
+          </div>
+        </div>
+        <div>
+          <h3 class="text-sm font-semibold text-zinc-200 mb-2">macOS / Linux (bash or zsh)</h3>
+          <div class="term-block rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24 relative">
+            <button type="button" class="term-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="term-unix">Copy</button>
+            <pre id="term-unix" class="term-text"></pre>
+          </div>
+        </div>
+      </div>
+      <p class="text-xs text-zinc-500 mt-4 max-w-3xl">
+        After installs, run <code class="font-mono text-zinc-400">pip freeze &gt; requirements.txt</code> so teammates (and future you) can recreate the same environment.
+        <strong class="text-zinc-400">Optional accelerator:</strong> <a href="https://github.com/astral-sh/uv" class="text-sky-300 hover:underline">uv</a> is a fast, modern drop-in for <code class="font-mono">pip</code> + venv creation—same workflow, shorter waits on slow networks.
+      </p>
+    </div>
+  </section>
+
+  <section id="primitives" class="scroll-mt-20 border-b border-zinc-800 bg-gradient-to-b from-yellow-950/15 to-transparent" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-purple-400/90">Module 2 · ~10 min</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Variables, core types &amp; SQL-mapped operators</h2>
+      <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">
+        A <strong class="text-zinc-300">variable</strong> is a labeled box holding one cell value—like naming a column result <code class="font-mono">total_amount</code> after a <code class="font-mono">SELECT</code>.
+        Python types line up with SQL types you already used in Athena last week.
+      </p>
+
+      <div class="overflow-x-auto mt-8 max-w-3xl rounded-xl border border-zinc-800">
+        <table class="data-tbl">
+          <thead><tr><th>SQL (Athena)</th><th>Python</th><th>Notes for pipelines</th></tr></thead>
+          <tbody class="text-zinc-300">
+            <tr><td><code class="font-mono">BIGINT</code></td><td><code class="font-mono text-purple-300">int</code></td><td>Whole counts—orders, user ids stored as numbers</td></tr>
+            <tr><td><code class="font-mono">DOUBLE</code></td><td><code class="font-mono text-sky-300">float</code></td><td>Money / metrics; watch rounding in production</td></tr>
+            <tr><td><code class="font-mono">VARCHAR</code></td><td><code class="font-mono text-indigo-300">str</code></td><td>Build paths with <code class="font-mono">f"s3://{bucket}/{key}"</code></td></tr>
+            <tr><td><code class="font-mono">BOOLEAN</code></td><td><code class="font-mono text-orange-300">bool</code></td><td>Capital <code class="font-mono">True</code> / <code class="font-mono">False</code>—not <code class="font-mono">true</code></td></tr>
+            <tr><td><code class="font-mono">NULL</code></td><td><code class="font-mono text-teal-300">None</code></td><td>Missing value; test with <code class="font-mono">is None</code>, never <code class="font-mono">== None</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <figure class="mt-10 rounded-2xl border border-indigo-500/25 overflow-hidden bg-zinc-900/50 max-w-4xl">
+        <img src="assets/py_day01_variables_operators_sql_map.png" width="1200" height="675" alt="Python primitives and operators mapped to SQL" class="w-full h-auto block" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800"><code class="font-mono">=</code> stores; <code class="font-mono">==</code> compares (like SQL <code class="font-mono">WHERE</code>). Use <code class="font-mono">in</code> instead of long <code class="font-mono">OR</code> chains.</figcaption>
+      </figure>
+
+      <p class="text-xs text-emerald-300/90 mt-8">Runnable snippet—operators, null checks, and 4-space indentation:</p>
+      <div class="py-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24 relative max-w-4xl">
+        <button type="button" class="py-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-primitives">Copy Python</button>
+        <pre id="py-primitives" class="py-text"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="structures" class="scroll-mt-20 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-cyan-400/90">Module 3 · ~12 min</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Core data structures for data engineering</h2>
+      <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">
+        Think of SQL result shapes: a <strong class="text-zinc-300">table</strong> is a list of row dicts in Python.
+        Master these four containers and you can express most local ETL without pandas.
+      </p>
+
+      <div class="grid lg:grid-cols-2 gap-6 mt-8 max-w-5xl">
+        <div class="rounded-xl border border-purple-500/30 bg-purple-950/15 p-5">
+          <h3 class="text-sm font-semibold text-purple-200"><code class="font-mono">list</code> — ordered batch of rows</h3>
+          <p class="text-xs text-zinc-400 mt-2">Duplicates allowed; index like rows: <code class="font-mono">rows[0]</code>, last row <code class="font-mono">rows[-1]</code>.</p>
+          <div class="py-block mt-3 rounded-lg border border-zinc-800 bg-black/70 p-3 pr-20 relative">
+            <button type="button" class="py-copy px-2 py-0.5 rounded border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-list">Copy</button>
+            <pre id="py-list" class="py-text text-[11px]"></pre>
+          </div>
+        </div>
+        <div class="rounded-xl border border-teal-500/30 bg-teal-950/15 p-5">
+          <h3 class="text-sm font-semibold text-teal-200"><code class="font-mono">dict</code> — one JSON / table row</h3>
+          <p class="text-xs text-zinc-400 mt-2"><code class="font-mono">row["missing"]</code> crashes with <code class="font-mono">KeyError</code>; <code class="font-mono">row.get("missing", 0)</code> is safe.</p>
+          <div class="py-block mt-3 rounded-lg border border-zinc-800 bg-black/70 p-3 pr-20 relative">
+            <button type="button" class="py-copy px-2 py-0.5 rounded border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-dict">Copy</button>
+            <pre id="py-dict" class="py-text text-[11px]"></pre>
+          </div>
+        </div>
+        <div class="rounded-xl border border-violet-500/30 bg-violet-950/15 p-5">
+          <h3 class="text-sm font-semibold text-violet-200"><code class="font-mono">tuple</code> — immutable config record</h3>
+          <p class="text-xs text-zinc-400 mt-2">Fixed AWS region + port pairs you must not accidentally mutate mid-run.</p>
+          <div class="py-block mt-3 rounded-lg border border-zinc-800 bg-black/70 p-3 pr-20 relative">
+            <button type="button" class="py-copy px-2 py-0.5 rounded border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-tuple">Copy</button>
+            <pre id="py-tuple" class="py-text text-[11px]"></pre>
+          </div>
+        </div>
+        <div class="rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-5">
+          <h3 class="text-sm font-semibold text-emerald-200"><code class="font-mono">set</code> — DISTINCT &amp; fast lookup</h3>
+          <p class="text-xs text-zinc-400 mt-2"><code class="font-mono">x in big_set</code> is O(1) hash lookup. <code class="font-mono">a &amp; b</code> ≈ INTERSECT; <code class="font-mono">a - b</code> ≈ EXCEPT.</p>
+          <div class="py-block mt-3 rounded-lg border border-zinc-800 bg-black/70 p-3 pr-20 relative">
+            <button type="button" class="py-copy px-2 py-0.5 rounded border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-set">Copy</button>
+            <pre id="py-set" class="py-text text-[11px]"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="comprehensions" class="scroll-mt-20 border-b border-zinc-800 bg-gradient-to-b from-cyan-950/20 to-transparent" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-cyan-400/90">Module 4 · ~8 min</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">List &amp; dict comprehensions — <code class="font-mono text-cyan-300">SELECT</code> + <code class="font-mono text-cyan-300">WHERE</code> in one line</h2>
+      <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">
+        A list comprehension is the Python spelling of “loop every row, keep the ones that pass the filter, project one column.”
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-purple-500/25 overflow-hidden bg-zinc-900/50 max-w-4xl">
+        <img src="assets/py_day01_structures_and_comprehensions.png" width="1200" height="675" alt="Data structures and list comprehension anatomy" class="w-full h-auto block" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800"><code class="font-mono">SELECT id … WHERE amt &gt; 100</code> maps to <code class="font-mono">[row["id"] for row in orders if row["amt"] &gt; 100]</code>.</figcaption>
+      </figure>
+
+      <div class="grid lg:grid-cols-2 gap-6 mt-10 max-w-5xl">
+        <div>
+          <h3 class="text-xs font-semibold text-zinc-300 mb-2">Classic 5-line loop</h3>
+          <div class="py-block rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24 relative">
+            <button type="button" class="py-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-loop">Copy</button>
+            <pre id="py-loop" class="py-text"></pre>
+          </div>
+        </div>
+        <div>
+          <h3 class="text-xs font-semibold text-cyan-300 mb-2">1-line list comprehension</h3>
+          <div class="py-block rounded-xl border border-cyan-800/50 bg-black/80 p-4 pr-24 relative">
+            <button type="button" class="py-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-comp-list">Copy</button>
+            <pre id="py-comp-list" class="py-text"></pre>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="text-xs font-semibold text-purple-300 mt-8 mb-2">Dict comprehension — build an <code class="font-mono">order_id → amount</code> lookup map</h3>
+      <div class="py-block rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24 relative max-w-4xl">
+        <button type="button" class="py-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-comp-dict">Copy</button>
+        <pre id="py-comp-dict" class="py-text"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-20 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-400/90">Hands-on · Pipeline Day 1</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Mini-lab — clean six messy orders</h2>
+      <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">
+        Save as <code class="font-mono text-zinc-300">clean_orders_day01.py</code> inside your activated <code class="font-mono">.venv</code>, then run <code class="font-mono text-emerald-300">python clean_orders_day01.py</code>.
+        This is the first slice of the week-long pipeline—pure Python, no cloud yet.
+      </p>
+      <ul class="mt-4 space-y-2 text-xs text-zinc-400 max-w-3xl list-disc pl-5">
+        <li>Drop rows where <code class="font-mono">status != "completed"</code> or <code class="font-mono">amount is None</code>.</li>
+        <li>Normalize <code class="font-mono">city</code> with <code class="font-mono">.strip().upper()</code>.</li>
+        <li>Collect unique <code class="font-mono">user_id</code> values into a <code class="font-mono">set</code> and print summary metrics via an f-string.</li>
+      </ul>
+      <div class="py-block mt-6 rounded-xl border border-emerald-800/40 bg-black/80 p-4 pr-24 relative max-w-4xl">
+        <button type="button" class="py-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-lab">Copy Python</button>
+        <pre id="py-lab" class="py-text"></pre>
+      </div>
+      <p class="text-xs text-zinc-500 mt-4 max-w-3xl">Expected: <strong class="text-zinc-400">3</strong> valid completed orders, cities like <code class="font-mono">HYD</code> / <code class="font-mono">BLR</code> / <code class="font-mono">DELHI</code>, and <strong class="text-zinc-400">3</strong> distinct users (<code class="font-mono">u1</code>, <code class="font-mono">u3</code>, <code class="font-mono">u2</code>).</p>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-20 border-t border-zinc-800 bg-zinc-900/30" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-400/90">Daily interview prep</span>
+      <h2 class="text-2xl font-bold text-white mt-1">Easy / medium / hard — click to reveal</h2>
+      <p class="text-sm text-zinc-500 mt-2 max-w-3xl">Answer out loud in under 90 seconds, then open each card for model answers, code, and interviewer traps.</p>
+
+      <details class="interview-accordion mt-8 max-w-4xl">
+        <summary>
+          <span class="badge-easy">EASY</span>
+          <span>What is the difference between a <code class="font-mono">list</code>, <code class="font-mono">tuple</code>, and <code class="font-mono">set</code>—and when would you use each in an ETL script?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> A <code class="font-mono">list</code> is an ordered, mutable sequence—your default “table batch” in memory. A <code class="font-mono">tuple</code> is ordered but <em>immutable</em>—good for fixed config tuples like <code class="font-mono">(region, port)</code>. A <code class="font-mono">set</code> stores unique keys only, unordered—use for DISTINCT user ids or fast membership tests.</p>
+          <p><strong class="text-zinc-300">Code snippet:</strong></p>
+          <pre class="rounded-lg border border-zinc-800 bg-black/50 p-3 font-mono text-[11px] text-emerald-300/90 overflow-x-auto">rows = [{"id": 1}, {"id": 2}]           # list — pipeline batch
+cfg = ("ap-south-1", 443)               # tuple — frozen config
+seen_users = {"u1", "u2"}               # set — deduped keys
+"u1" in seen_users                      # True, O(1) average</pre>
+          <p class="rounded-lg border border-emerald-900/40 bg-emerald-950/20 p-3"><strong class="text-emerald-300">Interviewer trap:</strong> <code class="font-mono">x in large_list</code> scans sequentially in <strong class="text-zinc-200">O(n)</strong> time, while <code class="font-mono">x in large_set</code> hashes in <strong class="text-zinc-200">O(1)</strong> average—critical when checking millions of keys in a loop.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-medium">MEDIUM</span>
+          <span>Why use <code class="font-mono">dict.get("key")</code> instead of <code class="font-mono">dict["key"]</code>, and <code class="font-mono">is None</code> instead of <code class="font-mono">== None</code>?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> Bracket access assumes the column exists—missing optional JSON fields raise <code class="font-mono">KeyError</code> and kill overnight jobs. <code class="font-mono">.get("promo_code", "")</code> returns a default. For nulls, <code class="font-mono">amount is None</code> mirrors SQL <code class="font-mono">IS NULL</code> and avoids calling custom <code class="font-mono">__eq__</code> on weird objects.</p>
+          <p><strong class="text-zinc-300">Code snippet:</strong></p>
+          <pre class="rounded-lg border border-zinc-800 bg-black/50 p-3 font-mono text-[11px] text-amber-200/90 overflow-x-auto">row = {"order_id": 99, "amount": None}
+# row["discount"]          # KeyError — crash
+discount = row.get("discount", 0.0)
+if row.get("amount") is not None:
+    process(row)</pre>
+          <p class="rounded-lg border border-amber-900/40 bg-amber-950/20 p-3"><strong class="text-amber-300">Interviewer trap:</strong> Raw API payloads omit keys at random; one <code class="font-mono">KeyError</code> fails the whole batch. Also <code class="font-mono">== None</code> can lie if someone overrides equality—production code uses <code class="font-mono">is None</code>.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-hard">HARD</span>
+          <span>Given 1 million order dicts with duplicate <code class="font-mono">order_id</code> values, deduplicate while preserving first-seen order.</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> Dicts are unhashable—you cannot <code class="font-mono">set(orders)</code>. Track seen ids in a <code class="font-mono">set</code> of primitives and filter with a list comprehension, keeping rows whose id was not yet seen.</p>
+          <p><strong class="text-zinc-300">Code snippet:</strong></p>
+          <pre class="rounded-lg border border-zinc-800 bg-black/50 p-3 font-mono text-[11px] text-rose-200/90 overflow-x-auto">seen = set()
+deduped = []
+for order in orders:
+    oid = order["order_id"]
+    if oid in seen:
+        continue
+    seen.add(oid)
+    deduped.append(order)
+
+# list comprehension + seen set (idiomatic in interviews):
+seen = set()
+deduped = [o for o in orders if o["order_id"] not in seen and not seen.add(o["order_id"])]</pre>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> <code class="font-mono">list(set(orders))</code> raises <code class="font-mono">TypeError: unhashable type: 'dict'</code>. Candidates who only know SQL DISTINCT sometimes reach for sets without realizing elements must be hashable.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 2 Day 1 · Python setup &amp; structures ·
+  <a href="index.html" class="text-amber-400 hover:text-amber-300 font-medium">← Back to Week 2 index</a>
+</footer>
+
+<script>
+(function () {
+  const TERM = {
+    win: `# Create and activate .venv (PowerShell)
+python -m venv .venv
+.\\.venv\\Scripts\\Activate.ps1
+
+python -m pip install --upgrade pip
+pip install pandas pyarrow boto3
+
+pip freeze > requirements.txt`,
+    unix: `# Create and activate .venv (bash/zsh)
+python3 -m venv .venv
+source .venv/bin/activate
+
+python -m pip install --upgrade pip
+pip install pandas pyarrow boto3
+
+pip freeze > requirements.txt`
+  };
+
+  const PY = {
+    primitives: `qty = 12
+unit_price = 19.99
+line_total = qty * unit_price
+whole_units = qty // 5
+remainder = qty % 5
+
+status = "shipped"
+is_active = status in ("paid", "shipped")
+missing = None
+
+if line_total > 100 and is_active:
+    tier = "high"
+elif line_total > 0:
+    tier = "standard"
+else:
+    tier = "skip"
+
+for n in range(1, 4):
+    print(f"pass {n}: tier={tier}, total={line_total:.2f}")`,
+    list: `amounts = [10, 20, 20]
+first = amounts[0]
+last = amounts[-1]
+amounts.append(30)
+row_count = len(amounts)
+print(first, last, row_count)  # 10 30 4`,
+    dict: `row = {"order_id": 101, "amount": 250.0}
+print(row["order_id"])
+# print(row["discount"])  # KeyError
+discount = row.get("discount", 0.0)
+print(discount)`,
+    tuple: `aws_endpoint = ("ap-south-1", 443)
+region, port = aws_endpoint
+# aws_endpoint[0] = "us-east-1"  # TypeError — immutable`,
+    set: `paid_users = {"u1", "u2", "u2"}
+print(len(paid_users))  # 2 — duplicates dropped
+
+churned = {"u3", "u4"}
+loyal = paid_users & {"u2", "u5"}   # INTERSECT
+left_only = churned - paid_users    # EXCEPT
+print("u1" in paid_users)           # O(1) membership`,
+    loop: `big_ids = []
+for row in orders:
+    if row["amount"] > 100:
+        big_ids.append(row["order_id"])`,
+    compList: `big_ids = [row["order_id"] for row in orders if row["amount"] > 100]`,
+    compDict: `amount_by_id = {row["order_id"]: row["amount"] for row in orders}`,
+    lab: `"""Week 2 · Pipeline Day 1 — local order cleanup (no cloud)."""
+
+RAW_ORDERS = [
+    {"order_id": 1, "user_id": "u1", "status": "completed", "amount": 120.0, "city": " hyd "},
+    {"order_id": 2, "user_id": "u2", "status": "pending", "amount": 90.0, "city": "blr"},
+    {"order_id": 3, "user_id": "u1", "status": "completed", "amount": None, "city": " Chennai "},
+    {"order_id": 4, "user_id": "u3", "status": "completed", "amount": 55.5, "city": "blr"},
+    {"order_id": 5, "user_id": "u4", "status": "cancelled", "amount": 200.0, "city": "hyd"},
+    {"order_id": 6, "user_id": "u2", "status": "completed", "amount": 310.0, "city": " delhi "},
+]
+
+def main():
+    cleaned = []
+    for row in RAW_ORDERS:
+        if row.get("status") != "completed":
+            continue
+        if row.get("amount") is None:
+            continue
+        normalized = {
+            **row,
+            "city": row["city"].strip().upper(),
+        }
+        cleaned.append(normalized)
+
+    unique_users = {r["user_id"] for r in cleaned}
+    total_revenue = sum(r["amount"] for r in cleaned)
+
+    print(
+        f"Pipeline Day 1 | valid_orders={len(cleaned)} "
+        f"| unique_users={len(unique_users)} "
+        f"| revenue={total_revenue:.2f}"
+    )
+    print(f"Users seen: {sorted(unique_users)}")
+    for r in cleaned:
+        print(r)
+
+if __name__ == "__main__":
+    main()`
+  };
+
+  const ORDERS_CTX = `orders = [
+    {"order_id": 10, "amount": 50.0},
+    {"order_id": 11, "amount": 150.0},
+    {"order_id": 12, "amount": 200.0},
+]`;
+
+  const KEYWORDS = /\b(def|if|elif|else|for|in|not|and|or|is|import|from|return|with|as|continue|True|False|None|print|range|len|sum|sorted|main)\b/g;
+  const BUILTINS = /\b(True|False|None)\b/g;
+
+  function highlightPy(raw) {
+    const slots = [];
+    const ph = (html) => {
+      const id = '@@PH' + slots.length + '@@';
+      slots.push(html);
+      return id;
+    };
+    const STR = /("([^"\\]|\\.)*"|'([^'\\]|\\.)*'|f"([^"\\]|\\.)*"|f'([^'\\]|\\.)*')/g;
+    let text = raw.replace(STR, (m) => ph('<span class="str">' + m + '</span>'));
+    text = text.replace(/(#.*)$/gm, (m) => ph('<span class="cmt">' + m + '</span>'));
+    text = text.replace(/\b(\d+\.?\d*)\b/g, (m) => ph('<span class="num">' + m + '</span>'));
+    text = text.replace(BUILTINS, (m) => '<span class="builtin">' + m + '</span>');
+    text = text.replace(KEYWORDS, (m) => {
+      if (m === 'True' || m === 'False' || m === 'None') return m;
+      return '<span class="kw">' + m + '</span>';
+    });
+    slots.forEach((html, i) => {
+      text = text.split('@@PH' + i + '@@').join(html);
+    });
+    return text;
+  }
+
+  function fillText(id, raw) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = raw;
+    el.dataset.raw = raw;
+  }
+
+  function fillPy(id, raw) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    el.innerHTML = highlightPy(raw);
+  }
+
+  fillText('term-win', TERM.win);
+  fillText('term-unix', TERM.unix);
+
+  fillPy('py-primitives', PY.primitives);
+  fillPy('py-list', PY.list);
+  fillPy('py-dict', PY.dict);
+  fillPy('py-tuple', PY.tuple);
+  fillPy('py-set', PY.set);
+  fillPy('py-loop', ORDERS_CTX + '\n\n' + PY.loop);
+  fillPy('py-comp-list', ORDERS_CTX + '\n\n' + PY.compList);
+  fillPy('py-comp-dict', ORDERS_CTX + '\n\n' + PY.compDict);
+  fillPy('py-lab', PY.lab);
+
+  function bindCopy(selector) {
+    document.querySelectorAll(selector).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const from = btn.getAttribute('data-copy-from');
+        const el = document.getElementById(from);
+        const text = el ? (el.dataset.raw || el.textContent) : '';
+        navigator.clipboard.writeText(text).then(() => {
+          const prev = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        });
+      });
+    });
+  }
+
+  bindCopy('.py-copy');
+  bindCopy('.term-copy');
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const n = document.querySelectorAll('[data-module]').length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / n));
+  }
+  document.querySelectorAll('[data-module]').forEach((s) => {
+    new IntersectionObserver((e) => e.forEach((x) => { if (x.isIntersecting) bump(s.id); }), { threshold: 0.25 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>
