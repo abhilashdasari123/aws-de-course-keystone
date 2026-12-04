@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Section 5 Day 1: AWS IAM identities, least-privilege JSON policies, and policy evaluation for data engineers.">
+<title>Day 1 — AWS IAM Foundations | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.72rem;
+    line-height: 1.55;
+    margin: 0;
+    color: #d4d4d8;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+  .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; }
+  .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+  .data-tbl td { font-size: 0.78rem; }
+  .step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 1.75rem; height: 1.75rem; border-radius: 0.5rem;
+    background: rgba(52, 211, 153, 0.12); border: 1px solid rgb(52 211 153 / 0.45);
+    color: rgb(110 231 183); font-size: 0.75rem; font-weight: 600; margin-right: 0.5rem; flex-shrink: 0;
+  }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+  details.interview-accordion > summary {
+    padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+    display: flex; align-items: flex-start; gap: 0.75rem;
+  }
+  details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+  details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+  details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+  .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+  .badge-medium { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(69 26 3 / 0.5); color: rgb(251 191 36); border: 1px solid rgb(245 158 11 / 0.4); flex-shrink: 0; }
+  .badge-hard { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(76 5 25 / 0.45); color: rgb(251 113 133); border: 1px solid rgb(244 63 94 / 0.4); flex-shrink: 0; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 3 day list">
+          Week 3 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">1</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../../index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="#identities" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">Identities</a>
+      <a href="#policy-anatomy" class="px-2.5 py-1.5 rounded-md text-sky-300/90 hover:text-white hover:bg-sky-500/10 whitespace-nowrap">JSON Policy Anatomy</a>
+      <a href="#evaluation" class="px-2.5 py-1.5 rounded-md text-rose-300/90 hover:text-white hover:bg-rose-500/10 whitespace-nowrap">Evaluation Logic</a>
+      <a href="#least-privilege" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Least Privilege</a>
+      <a href="#labs" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">Hands-On Lab</a>
+      <a href="#interview" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Interview Prep</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(52,211,153,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(244,63,94,0.10),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">Section 5 · AWS IAM · Day 1</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        AWS IAM Foundations: Identities, JSON Policies &amp; Least Privilege
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Section 5: AWS IAM (1 of 2) · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        Athena, Glue, S3, and Lambda fail first at permissions. The SQL is valid, the script is valid, and the API still returns <code class="font-mono text-rose-300">AccessDenied</code>.
+        IAM is the document that decides <strong class="font-medium text-zinc-200">which action</strong> is allowed on <strong class="font-medium text-zinc-200">which resource</strong>.
+        Learn it now and you will stop attaching <code class="font-mono text-amber-200/90">AdministratorAccess</code> or <code class="font-mono text-amber-200/90">AmazonS3FullAccess</code> the moment a pipeline breaks.
+        Those two policies hide the error and hand the bucket, the catalog, and the account to anyone holding the keys.
+      </p>
+      <div class="grid sm:grid-cols-3 gap-3 mt-8 max-w-3xl">
+        <a href="#identities" class="rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-4 py-3 hover:bg-emerald-950/60 transition-colors">
+          <p class="text-[11px] font-mono text-emerald-300">Lecture</p>
+          <p class="text-sm text-zinc-200 mt-1">Identities, JSON anatomy, evaluation</p>
+        </a>
+        <a href="#labs" class="rounded-xl border border-amber-500/30 bg-amber-950/30 px-4 py-3 hover:bg-amber-950/50 transition-colors">
+          <p class="text-[11px] font-mono text-amber-300">Hands-on</p>
+          <p class="text-sm text-zinc-200 mt-1">Identity check, then simulate a workspace policy</p>
+        </a>
+        <a href="#interview" class="rounded-xl border border-rose-500/30 bg-rose-950/30 px-4 py-3 hover:bg-rose-950/50 transition-colors">
+          <p class="text-[11px] font-mono text-rose-300">Interview</p>
+          <p class="text-sm text-zinc-200 mt-1">Easy, medium, hard — say it out loud</p>
+        </a>
+      </div>
+      <div class="flex flex-wrap gap-3 mt-8">
+        <a href="#identities" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition-colors">
+          Start with identities
+        </a>
+        <a href="#labs" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-zinc-600 text-zinc-200 hover:bg-zinc-800 font-semibold text-sm transition-colors">
+          Jump to the lab
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section id="identities" class="scroll-mt-20 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">Module 1</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Core IAM identities</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Four names show up in every access-denied ticket: root, user, group, and role.
+        Only users and roles can make a call. A group is a folder of users. A policy is the JSON attached to any of them.
+        Glue, Lambda, and EC2 should assume a <strong class="text-zinc-200">role</strong>. A person signs in as a <strong class="text-zinc-200">user</strong>. Nobody shares either one.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-violet-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/iam_day01_identities_architecture.png" alt="AWS IAM Core Identities: Users, Groups, Roles and Policies" class="w-full h-auto block" width="1024" height="571" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800">Root stays locked. Humans get users, users join groups, services assume roles. Every path ends at one JSON policy.</figcaption>
+      </figure>
+
+      <div class="mt-6 rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-3 text-sm text-rose-100 max-w-5xl">
+        <strong class="text-rose-200">AWS root user — unrestricted account owner.</strong>
+        Lock it with MFA, never generate access keys, and never use it for daily ETL, Athena, Glue, or S3 work.
+        IAM policies do not fence the root user. MFA plus “do not sign in” is the control.
+      </div>
+
+      <div class="overflow-x-auto mt-8 rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <thead class="bg-zinc-800">
+            <tr>
+              <th class="border border-zinc-700" scope="col">Identity</th>
+              <th class="border border-zinc-700" scope="col">Who / what uses it</th>
+              <th class="border border-zinc-700" scope="col">Credential type</th>
+              <th class="border border-zinc-700" scope="col">Best use case</th>
+              <th class="border border-zinc-700" scope="col">Key rule / limit</th>
+            </tr>
+          </thead>
+          <tbody class="text-zinc-300">
+            <tr>
+              <th class="border border-zinc-700 bg-rose-950/40 text-rose-200" scope="row">Root user</th>
+              <td class="border border-zinc-700">The email that opened the account. One per account. Not an IAM user.</td>
+              <td class="border border-zinc-700">Email, password, and MFA. Access keys are possible and should not exist.</td>
+              <td class="border border-zinc-700">Account recovery, billing ownership, closing the account. Break-glass only.</td>
+              <td class="border border-zinc-700">Unrestricted. IAM identity policies do not limit root. Never use it for a pipeline.</td>
+            </tr>
+            <tr>
+              <th class="border border-zinc-700 bg-violet-950/40 text-violet-200" scope="row">IAM user</th>
+              <td class="border border-zinc-700">One human, such as <code class="font-mono text-violet-200">de_student_01</code> or your Keystone userid.</td>
+              <td class="border border-zinc-700">Long-term: a console password, access keys, or both.</td>
+              <td class="border border-zinc-700">A named person in the shared training account.</td>
+              <td class="border border-zinc-700">One person per user. Never share the password or the keys. Prefer a role for any running job.</td>
+            </tr>
+            <tr>
+              <th class="border border-zinc-700 bg-teal-950/40 text-teal-200" scope="row">IAM group</th>
+              <td class="border border-zinc-700">A collection of IAM users, such as <code class="font-mono text-teal-200">DataEngineers_Batch</code>.</td>
+              <td class="border border-zinc-700">None. A group cannot sign in and has no keys.</td>
+              <td class="border border-zinc-700">Attach one policy to everyone who does the same job.</td>
+              <td class="border border-zinc-700">Groups cannot be nested. A group holds users only — not roles, not other groups.</td>
+            </tr>
+            <tr>
+              <th class="border border-zinc-700 bg-amber-950/40 text-amber-200" scope="row">IAM role</th>
+              <td class="border border-zinc-700">Glue, Lambda, EC2, or a caller that runs <code class="font-mono">sts:AssumeRole</code>.</td>
+              <td class="border border-zinc-700">Temporary STS credentials: access key, secret, and a session token that expires.</td>
+              <td class="border border-zinc-700">Every service in a pipeline. Cross-account access. No long-lived keys on disk.</td>
+              <td class="border border-zinc-700">No permanent keys. A trust policy decides who may assume it. EC2 delivers the role through an instance profile.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="text-sm font-semibold text-zinc-200 mt-10">What “assume a role” looks like for Glue</h3>
+      <p class="text-sm text-zinc-400 mt-2 max-w-3xl leading-relaxed">
+        A role has two documents. The <strong class="text-zinc-300">trust policy</strong> below lets the Glue service call <code class="font-mono">sts:AssumeRole</code>.
+        A separate <strong class="text-zinc-300">permissions policy</strong> (next section) lists the S3 actions.
+        Glue receives short-lived credentials from STS. There is no access key to paste into the job.
+      </p>
+      <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24 max-w-3xl">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-trust">Copy</button>
+        <pre id="json-trust"></pre>
+      </div>
+      <p class="text-xs text-zinc-500 mt-3 max-w-3xl">This JSON is a trust policy. It grants no S3 access. Pasting it as a permissions policy does nothing for <code class="font-mono">s3:GetObject</code>.</p>
+
+      <div class="mt-8 rounded-xl border border-amber-500/40 bg-amber-950/25 px-4 py-4 max-w-3xl">
+        <p class="text-xs font-mono text-amber-300">AWS STS — Security Token Service</p>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-300 list-disc pl-5 leading-relaxed">
+          <li><strong class="text-zinc-100">What it is.</strong> STS is the AWS service that issues temporary credentials. When Glue, Lambda, EC2, or a person calls <code class="font-mono">sts:AssumeRole</code>, STS checks the trust policy and returns three values: an access key id that starts with <code class="font-mono">ASIA</code>, a secret, and a session token. Together those are the role session.</li>
+          <li><strong class="text-zinc-100">Why it matters.</strong> The session expires — one hour by default — so a copied token stops working. An IAM user key (<code class="font-mono">AKIA</code>) does not expire until someone deletes it. Pipelines assume a role through STS and never store a long-term key in a notebook, a <code class="font-mono">.env</code>, or a job parameter. CloudTrail then shows the role session, not a shared user.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="policy-anatomy" class="scroll-mt-20 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-sky-300/90">Module 2</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Anatomy of an IAM JSON policy</h2>
+      <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">
+        A policy is a JSON document of statements. Each statement is one decision: allow or deny these actions on these resources, when these conditions are true.
+        <code class="font-mono text-zinc-300">AmazonS3FullAccess</code> is the same shape with <code class="font-mono">"Action": "s3:*"</code> and <code class="font-mono">"Resource": "*"</code>. Least privilege is the same six fields, with the wildcards filled in.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-sky-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/iam_day01_json_policy_anatomy.png" alt="Anatomy of a Least-Privilege IAM JSON Policy" class="w-full h-auto block" width="1024" height="571" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800">Effect, Action, Resource, and Condition. The diagram shows both ARN shapes — bucket, and object. They do not belong in one statement together.</figcaption>
+      </figure>
+
+      <div class="overflow-x-auto mt-8 rounded-xl border border-zinc-700 max-w-5xl">
+        <table class="data-tbl">
+          <thead class="bg-zinc-800">
+            <tr>
+              <th class="border border-zinc-700" scope="col">Field</th>
+              <th class="border border-zinc-700" scope="col">What it does</th>
+              <th class="border border-zinc-700" scope="col">Day-1 rule</th>
+            </tr>
+          </thead>
+          <tbody class="text-zinc-300">
+            <tr>
+              <th class="border border-zinc-700 font-mono text-sky-200" scope="row">Version</th>
+              <td class="border border-zinc-700">Policy language date.</td>
+              <td class="border border-zinc-700">Always <code class="font-mono">"2012-10-17"</code>. That is the current language, not a document you wrote in 2012.</td>
+            </tr>
+            <tr>
+              <th class="border border-zinc-700 font-mono text-sky-200" scope="row">Sid</th>
+              <td class="border border-zinc-700">Statement id. A name you can read in simulator output.</td>
+              <td class="border border-zinc-700">Optional. Make it specific: <code class="font-mono">ListOwnWorkspacePrefix</code>, not <code class="font-mono">Statement1</code>.</td>
+            </tr>
+            <tr>
+              <th class="border border-zinc-700 font-mono text-sky-200" scope="row">Effect</th>
+              <td class="border border-zinc-700"><code class="font-mono">Allow</code> or <code class="font-mono">Deny</code>.</td>
+              <td class="border border-zinc-700">An explicit Deny wins over every Allow. There is no “priority” field.</td>
+            </tr>
+            <tr>
+              <th class="border border-zinc-700 font-mono text-sky-200" scope="row">Action</th>
+              <td class="border border-zinc-700">API calls, such as <code class="font-mono">s3:GetObject</code>.</td>
+              <td class="border border-zinc-700">Name the calls the job makes. <code class="font-mono">s3:*</code> is how a full-access policy is born.</td>
+            </tr>
+            <tr>
+              <th class="border border-zinc-700 font-mono text-sky-200" scope="row">Resource</th>
+              <td class="border border-zinc-700">ARN the action applies to.</td>
+              <td class="border border-zinc-700">Bucket actions and object actions use different ARNs. See the mistake below.</td>
+            </tr>
+            <tr>
+              <th class="border border-zinc-700 font-mono text-sky-200" scope="row">Condition</th>
+              <td class="border border-zinc-700">Extra guard. The Allow applies only when the keys match.</td>
+              <td class="border border-zinc-700">Require <code class="font-mono">aws:SecureTransport</code> = <code class="font-mono">true</code> so the call is HTTPS.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mt-8 rounded-xl border border-rose-500/40 bg-rose-950/30 p-5 max-w-5xl">
+        <p class="text-xs font-mono text-rose-300">#1 S3 / IAM beginner mistake</p>
+        <h3 class="text-lg font-semibold text-white mt-1">Bucket ARN and object ARN are not interchangeable</h3>
+        <p class="text-sm text-zinc-300 mt-2 leading-relaxed">
+          IAM applies <em>every</em> action in a statement to <em>every</em> resource in that statement.
+          Putting both ARNs in one <code class="font-mono">Resource</code> array does not pair <code class="font-mono">ListBucket</code> with the bucket and <code class="font-mono">GetObject</code> with the prefix.
+          <code class="font-mono">s3:ListBucket</code> is a bucket API. <code class="font-mono">s3:GetObject</code> and <code class="font-mono">s3:PutObject</code> are object APIs.
+        </p>
+        <div class="overflow-x-auto mt-4 rounded-xl border border-zinc-700">
+          <table class="data-tbl">
+            <thead class="bg-zinc-800">
+              <tr>
+                <th class="border border-zinc-700" scope="col">Action</th>
+                <th class="border border-zinc-700" scope="col">Level</th>
+                <th class="border border-zinc-700" scope="col">Resource ARN</th>
+              </tr>
+            </thead>
+            <tbody class="text-zinc-300">
+              <tr>
+                <td class="border border-zinc-700 font-mono text-amber-200">s3:ListBucket</td>
+                <td class="border border-zinc-700">Bucket</td>
+                <td class="border border-zinc-700 font-mono text-[12px]">arn:aws:s3:::aws-de-keystone-datasets</td>
+              </tr>
+              <tr>
+                <td class="border border-zinc-700 font-mono text-emerald-200">s3:GetObject<br>s3:PutObject</td>
+                <td class="border border-zinc-700">Object</td>
+                <td class="border border-zinc-700 font-mono text-[12px]">arn:aws:s3:::aws-de-keystone-datasets/workspace/&lt;userid&gt;/*</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="text-xs text-zinc-400 mt-3 leading-relaxed">
+          Fence the list with a condition, not with a slash in the bucket ARN:
+          <code class="font-mono text-zinc-200">s3:prefix</code> = <code class="font-mono text-zinc-200">workspace/&lt;userid&gt;/*</code>.
+          The object wildcard <code class="font-mono">/*</code> means “objects under this prefix,” not “the bucket.”
+        </p>
+      </div>
+
+      <p class="text-xs text-emerald-300/90 mt-8">Copy this. Replace <code class="font-mono">&lt;userid&gt;</code> with your IAM user name before the lab.</p>
+      <div class="code-block mt-3 rounded-xl border border-emerald-900/50 bg-black/80 p-4 pr-24 max-w-4xl">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-workspace">Copy</button>
+        <pre id="json-workspace"></pre>
+      </div>
+      <p class="text-xs text-zinc-500 mt-3 max-w-3xl">Two statements, two ARN shapes, TLS required on both. <code class="font-mono">StringLike</code> and <code class="font-mono">Bool</code> inside one <code class="font-mono">Condition</code> are ANDed: the prefix must match <em>and</em> the call must be HTTPS.</p>
+    </div>
+  </section>
+
+  <section id="evaluation" class="scroll-mt-20 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-rose-300/90">Module 3</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Policy evaluation logic</h2>
+      <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">
+        Remember the stack in this order: <strong class="text-zinc-200">implicit deny → explicit allow → explicit deny</strong>.
+        A new IAM user starts with zero permissions. An Allow opens one action. A Deny closes it again, no matter how many Allows exist.
+        At request time the engine checks the Deny first, so nothing can overrule it.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-rose-500/25 overflow-hidden bg-zinc-900/50 max-w-4xl">
+        <img src="assets/iam_day01_policy_evaluation_logic.png" alt="AWS IAM Policy Evaluation Logic" class="w-full h-auto block" width="1024" height="571" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800">Same-account request, for example <code class="font-mono">s3:DeleteObject</code>. Explicit Deny is a hard stop. Otherwise an explicit Allow succeeds. Anything left is the default implicit deny.</figcaption>
+      </figure>
+
+      <ol class="mt-8 space-y-3 text-sm text-zinc-300 max-w-3xl list-none">
+        <li class="flex gap-3 items-start"><span class="step-num">1</span><span><strong class="text-rose-200">Explicit Deny.</strong> If any applicable policy says Deny for this action and resource, the call stops. Identity policies, the group policies on the user, and a permissions boundary all count. This overrides every Allow.</span></li>
+        <li class="flex gap-3 items-start"><span class="step-num">2</span><span><strong class="text-emerald-200">Explicit Allow.</strong> If no Deny matched and at least one identity policy says Allow, the request succeeds.</span></li>
+        <li class="flex gap-3 items-start"><span class="step-num">3</span><span><strong class="text-amber-200">Implicit deny.</strong> If nothing allowed it, the answer is deny. That is the default. A missing statement is not an error in the JSON — it is a closed door.</span></li>
+      </ol>
+
+      <h3 class="text-sm font-semibold text-zinc-200 mt-10">Same student, three S3 calls</h3>
+      <p class="text-sm text-zinc-400 mt-2 max-w-3xl leading-relaxed">
+        You are in <code class="font-mono text-zinc-300">DataEngineers_Batch</code>. The group policy allows <code class="font-mono">s3:GetObject</code> on <code class="font-mono">arn:aws:s3:::aws-de-keystone-datasets/*</code>.
+        Your user also has a Deny for <code class="font-mono">s3:GetObject</code> on <code class="font-mono">arn:aws:s3:::aws-de-keystone-datasets/prod-pii/*</code>.
+      </p>
+      <div class="overflow-x-auto mt-4 rounded-xl border border-zinc-700 max-w-5xl">
+        <table class="data-tbl">
+          <thead class="bg-zinc-800">
+            <tr>
+              <th class="border border-zinc-700" scope="col">Request</th>
+              <th class="border border-zinc-700" scope="col">What matches</th>
+              <th class="border border-zinc-700" scope="col">Decision</th>
+            </tr>
+          </thead>
+          <tbody class="text-zinc-300">
+            <tr>
+              <td class="border border-zinc-700 font-mono text-[12px]">s3:GetObject<br>workspace/&lt;userid&gt;/test.csv</td>
+              <td class="border border-zinc-700">Group Allow on the bucket’s objects. The prod-pii Deny does not match this key.</td>
+              <td class="border border-zinc-700 text-emerald-300 font-medium">Explicit Allow</td>
+            </tr>
+            <tr>
+              <td class="border border-zinc-700 font-mono text-[12px]">s3:GetObject<br>prod-pii/customers.csv</td>
+              <td class="border border-zinc-700">Group Allow matches. The user Deny on <code class="font-mono">prod-pii/*</code> also matches.</td>
+              <td class="border border-zinc-700 text-rose-300 font-medium">Explicit Deny — hard stop</td>
+            </tr>
+            <tr>
+              <td class="border border-zinc-700 font-mono text-[12px]">s3:DeleteObject<br>workspace/&lt;userid&gt;/test.csv</td>
+              <td class="border border-zinc-700">No Allow for <code class="font-mono">s3:DeleteObject</code>. No Deny either.</td>
+              <td class="border border-zinc-700 text-amber-300 font-medium">Implicit deny</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-xs text-zinc-500 mt-3 max-w-3xl">The simulator reports these three outcomes as <code class="font-mono">allowed</code>, <code class="font-mono">explicitDeny</code>, and <code class="font-mono">implicitDeny</code>. The console still shows you <code class="font-mono">AccessDenied</code> for both denies. The difference matters when you are debugging: a missing Allow and a Deny are fixed in different documents.</p>
+    </div>
+  </section>
+
+  <section id="least-privilege" class="scroll-mt-20 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-300/90">Module 4</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Least privilege for data engineers</h2>
+      <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">
+        Least privilege means the job can do the calls it needs, on the prefix it owns, over HTTPS — and nothing else.
+        It is a checklist you apply before you attach a policy, not a slogan you add afterwards.
+      </p>
+      <ul class="mt-6 space-y-3 text-sm text-zinc-300 max-w-3xl list-none">
+        <li class="flex gap-3 items-start"><span class="step-num">1</span><span><strong class="text-zinc-100">Scope the actions.</strong> Write <code class="font-mono">s3:GetObject</code>, <code class="font-mono">s3:PutObject</code>, <code class="font-mono">s3:ListBucket</code>. Leave <code class="font-mono">s3:DeleteObject</code> out until a job must delete. Never attach <code class="font-mono">AdministratorAccess</code> or <code class="font-mono">AmazonS3FullAccess</code> to make a lab pass.</span></li>
+        <li class="flex gap-3 items-start"><span class="step-num">2</span><span><strong class="text-zinc-100">Scope the prefix.</strong> A student workspace is <code class="font-mono">workspace/&lt;userid&gt;/*</code>. A pipeline prefix is something like <code class="font-mono">silver/orders/*</code>. The bucket ARN alone is the whole lake.</span></li>
+        <li class="flex gap-3 items-start"><span class="step-num">3</span><span><strong class="text-zinc-100">Split the ARNs.</strong> <code class="font-mono">ListBucket</code> on <code class="font-mono">arn:aws:s3:::aws-de-keystone-datasets</code> plus an <code class="font-mono">s3:prefix</code> condition. Object actions on the object ARN.</span></li>
+        <li class="flex gap-3 items-start"><span class="step-num">4</span><span><strong class="text-zinc-100">Require TLS.</strong> <code class="font-mono">"aws:SecureTransport": "true"</code> on every Allow. A condition on Allow does not block a second policy that allows the call without it — a Deny is what closes that gap, and that is a later lesson.</span></li>
+        <li class="flex gap-3 items-start"><span class="step-num">5</span><span><strong class="text-zinc-100">Never share an IAM user.</strong> One human, one user, one set of keys. Glue, Lambda, and EC2 use roles. A key in a notebook is a long-term credential with your name on the CloudTrail event.</span></li>
+        <li class="flex gap-3 items-start"><span class="step-num">6</span><span><strong class="text-zinc-100">A tighter Allow does not cancel a wider Allow.</strong> If <code class="font-mono">ReadOnlyAccess</code> or <code class="font-mono">AmazonS3FullAccess</code> is already attached, adding a workspace Allow changes nothing. Remove the wide policy, or write an explicit Deny. You will prove this in the lab.</span></li>
+      </ul>
+      <p class="text-sm text-zinc-400 mt-6 max-w-3xl leading-relaxed">
+        When the same policy is attached to a whole group, replace the hardcoded user id with the policy variable <code class="font-mono text-emerald-200">${aws:username}</code>.
+        Each person is then fenced to their own prefix. That variable works in an identity-based policy. A bucket policy is a different document — that is the next IAM session.
+      </p>
+      <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24 max-w-3xl">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-variable">Copy</button>
+        <pre id="json-variable"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-20 border-b border-zinc-800 bg-gradient-to-b from-amber-950/20 to-transparent" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">Hands-on</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Guided lab: see who you are, then test the workspace policy</h2>
+      <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">
+        Use CloudShell or any terminal where the AWS CLI is already logged in as your training user.
+        IAM itself is global. The bucket <code class="font-mono text-zinc-300">aws-de-keystone-datasets</code> lives in the training region.
+        You will author <strong class="text-zinc-200">KeystoneWorkspaceS3Policy</strong> and simulate it. You will not attach it to your user.
+      </p>
+
+      <div class="mt-8 max-w-4xl">
+        <h3 class="text-base font-semibold text-white flex items-center"><span class="step-num">1</span> CLI identity check</h3>
+        <p class="text-sm text-zinc-400 mt-3 leading-relaxed">
+          The first command works for every principal. Copy the user name from the end of <code class="font-mono">Arn</code> — that string is <code class="font-mono">&lt;your-user&gt;</code> and your <code class="font-mono">&lt;userid&gt;</code>.
+          The account id in the same ARN is <code class="font-mono">&lt;account-id&gt;</code>.
+        </p>
+        <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-identity">Copy</button>
+          <pre id="cli-identity"></pre>
+        </div>
+        <p class="text-xs text-zinc-500 mt-3">On the Keystone training account, <code class="font-mono">list-attached-user-policies</code> should include <code class="font-mono">ReadOnlyAccess</code> and <code class="font-mono">keystone-de-student-lab</code>. If the second command returns <code class="font-mono">AccessDenied</code>, the identity call is still the result that matters — ask the trainer to show the attached policies.</p>
+      </div>
+
+      <div class="mt-12 max-w-4xl">
+        <h3 class="text-base font-semibold text-white flex items-center"><span class="step-num">2</span> Build and test KeystoneWorkspaceS3Policy</h3>
+        <p class="text-sm text-zinc-400 mt-3 leading-relaxed">
+          Start from the workspace JSON in the anatomy section. Replace every <code class="font-mono">&lt;userid&gt;</code> with your user name.
+          The object resources stay inside <code class="font-mono">arn:aws:s3:::aws-de-keystone-datasets/workspace/&lt;userid&gt;/*</code>.
+          <code class="font-mono">ListBucket</code> stays on the bucket ARN, limited by <code class="font-mono">s3:prefix</code>.
+        </p>
+
+        <ol class="mt-4 space-y-3 text-sm text-zinc-300 list-decimal pl-5 max-w-3xl leading-relaxed">
+          <li>IAM console → <strong class="text-zinc-100">Policies</strong> → <strong class="text-zinc-100">Create policy</strong> → <strong class="text-zinc-100">JSON</strong>. Paste the document. Next. Policy name: <code class="font-mono text-amber-200">KeystoneWorkspaceS3Policy</code>. If that name is already taken in the shared account, use <code class="font-mono">KeystoneWorkspaceS3Policy-&lt;userid&gt;</code>.</li>
+          <li>If Create policy returns <code class="font-mono">AccessDenied</code>, stop. Your training user is not allowed to write IAM, and that is the correct least-privilege outcome. Continue in the simulator’s <strong class="text-zinc-100">Custom</strong> mode — the JSON is evaluated and not saved.</li>
+          <li>Open <strong class="text-zinc-100">IAM → Policy simulator</strong>. The old site <code class="font-mono">policysim.aws.amazon.com</code> is retired. Choose <strong class="text-zinc-100">Custom</strong> mode → Add policy → paste the same JSON → Save → Back to simulator.</li>
+          <li>Add action <code class="font-mono">s3:GetObject</code>. Set the resource to the object ARN, type object. Set the global condition <code class="font-mono">aws:SecureTransport</code> to <code class="font-mono">true</code>. If you skip that key, both tests come back <code class="font-mono">implicitDeny</code> because the Allow requires HTTPS.</li>
+          <li>Simulate <code class="font-mono">arn:aws:s3:::aws-de-keystone-datasets/workspace/&lt;userid&gt;/test.csv</code>. Expect <strong class="text-emerald-300">allowed</strong>.</li>
+          <li>Simulate <code class="font-mono">arn:aws:s3:::aws-de-keystone-datasets/workspace/other_user/test.csv</code>. Expect <strong class="text-amber-300">implicitDeny</strong>. Nothing allowed that key. There is no Deny statement, so the decision is not <code class="font-mono">explicitDeny</code>.</li>
+        </ol>
+
+        <div class="mt-4 rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-sm text-amber-100">
+          Do not attach this policy to your training user. An extra Allow does not remove <code class="font-mono">ReadOnlyAccess</code>. A Deny outside your workspace would also block the shared <code class="font-mono">raw/</code> reads the rest of the course needs.
+        </div>
+
+        <p class="text-xs text-emerald-300/90 mt-6">CLI equivalent — save the JSON as <code class="font-mono">keystone-workspace-s3.json</code> in the current directory, then run these. <code class="font-mono">iam:SimulateCustomPolicy</code> is included in read-only IAM access.</p>
+        <p class="text-xs text-zinc-400 mt-3">Allowed path. Expect <code class="font-mono">EvalDecision: allowed</code>.</p>
+        <div class="code-block mt-2 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-sim-allow">Copy</button>
+          <pre id="cli-sim-allow"></pre>
+        </div>
+        <p class="text-xs text-zinc-400 mt-4">Denied path. Expect <code class="font-mono">EvalDecision: implicitDeny</code>.</p>
+        <div class="code-block mt-2 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-sim-deny">Copy</button>
+          <pre id="cli-sim-deny"></pre>
+        </div>
+
+        <p class="text-xs text-zinc-400 mt-6 leading-relaxed">
+          Live-user check with <code class="font-mono">simulate-principal-policy</code>. Replace <code class="font-mono">&lt;account-id&gt;</code> and <code class="font-mono">&lt;your-user&gt;</code> from step 1.
+          If <code class="font-mono">ReadOnlyAccess</code> is attached, this call returns <code class="font-mono">allowed</code> for <code class="font-mono">other_user/test.csv</code>.
+          That is the checklist in action: a new workspace Allow does not cancel a wide Allow already on the user. In the console simulator’s <strong class="text-zinc-100">Principal</strong> mode you can exclude <code class="font-mono">ReadOnlyAccess</code> and watch the same object flip to implicit deny.
+        </p>
+        <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-sim-principal">Copy</button>
+          <pre id="cli-sim-principal"></pre>
+        </div>
+
+        <div class="mt-6 rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 text-sm text-zinc-300">
+          <strong class="text-emerald-300">Done when:</strong> custom simulation allows <code class="font-mono">workspace/&lt;userid&gt;/test.csv</code> and implicitly denies <code class="font-mono">workspace/other_user/test.csv</code>, and you can say why a principal simulation may still allow the second object.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-20 border-t border-zinc-800 bg-zinc-900/30" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-400/90">Daily interview prep</span>
+      <h2 class="text-2xl font-bold text-white mt-1">Easy / medium / hard — click to reveal</h2>
+      <p class="text-sm text-zinc-500 mt-2 max-w-3xl">Answer out loud in under 90 seconds, then open the card for the model answer, a policy or CLI snippet, and the interviewer trap.</p>
+
+      <details class="interview-accordion mt-8 max-w-4xl">
+        <summary>
+          <span class="badge-easy">EASY</span>
+          <span>What is the difference between an IAM group and an IAM role, and can you put one IAM group inside another?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> A group is a collection of IAM users that share attached policies. It cannot sign in, it has no credentials, and it cannot contain another group or a role. A role is an identity you assume. STS issues temporary credentials (access key, secret, session token). Glue, Lambda, and EC2 assume roles. A human in another account can assume one too. You do not “put a user inside a role” the way you add a user to a group.</p>
+          <p><strong class="text-zinc-300">Policy / CLI snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-easy">Copy</button>
+            <pre id="cli-easy"></pre>
+          </div>
+          <p class="rounded-lg border border-emerald-900/40 bg-emerald-950/20 p-3"><strong class="text-emerald-300">Interviewer trap:</strong> Groups are only for organizing IAM users and cannot be nested. Roles are assumable identities with temporary STS credentials, used by services such as Glue and Lambda or by cross-account users. “We nest groups like folders” is the wrong answer. “A role has a password” is the other wrong answer.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-medium">MEDIUM</span>
+          <span>A developer attaches AmazonS3FullAccess to an IAM user, and also attaches a custom policy with <code class="font-mono">"Effect": "Deny"</code>, <code class="font-mono">"Action": "s3:DeleteObject"</code>, <code class="font-mono">"Resource": "*"</code>. Can the user delete an object?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> No. <code class="font-mono">AmazonS3FullAccess</code> is an explicit Allow of <code class="font-mono">s3:*</code> on <code class="font-mono">*</code>. The custom policy is an explicit Deny of <code class="font-mono">s3:DeleteObject</code> on every resource. Evaluation checks Deny first. The delete never runs. Get and Put from the managed policy still succeed, because the Deny names only <code class="font-mono">s3:DeleteObject</code>.</p>
+          <p><strong class="text-zinc-300">Policy / CLI snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-medium">Copy</button>
+            <pre id="json-medium"></pre>
+          </div>
+          <p class="rounded-lg border border-amber-900/40 bg-amber-950/20 p-3"><strong class="text-amber-300">Interviewer trap:</strong> An explicit Deny in any attached policy overrides an explicit Allow. The AWS managed policy does not outrank a customer policy. “The allow is broader, so it wins” is the answer that fails this question. Resource <code class="font-mono">*</code> on the Deny covers every bucket, not only the one the team meant.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-hard">HARD</span>
+          <span>Your data engineer grants <code class="font-mono">"Action": ["s3:ListBucket", "s3:GetObject"]</code> on <code class="font-mono">"Resource": "arn:aws:s3:::my-lakehouse/raw/*"</code>. GetObject works, but ListBucket fails with AccessDenied. Why?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> <code class="font-mono">s3:GetObject</code> is an object action, so the object ARN <code class="font-mono">arn:aws:s3:::my-lakehouse/raw/*</code> is the right resource and reads succeed. <code class="font-mono">s3:ListBucket</code> is a bucket action. It is evaluated against <code class="font-mono">arn:aws:s3:::my-lakehouse</code> — no slash, no prefix. The object ARN never matches that API, so ListBucket falls through to implicit deny. Scope the list with an <code class="font-mono">s3:prefix</code> condition of <code class="font-mono">raw/*</code> on the bucket ARN, in its own statement.</p>
+          <p><strong class="text-zinc-300">Policy / CLI snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-hard">Copy</button>
+            <pre id="json-hard"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> <code class="font-mono">s3:ListBucket</code> applies to <code class="font-mono">arn:aws:s3:::my-lakehouse</code>, with an optional <code class="font-mono">s3:prefix</code> condition. It does not apply to the object path <code class="font-mono">/*</code>. Candidates who add <code class="font-mono">s3:*</code> to “just make list work” have skipped the ARN split and opened the bucket.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 3 · Day 1 · IAM foundations, JSON policies, least privilege ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← Back to Week 3 index</a>
+  <p class="mt-2 text-zinc-600">Next: <a href="Day_02_IAM_Roles_and_Service_Execution.html" class="text-emerald-400 hover:text-emerald-300">Day 2 — trust policy and the IAM role, then a separate AssumeRole lab</a>.</p>
+</footer>
+
+<script>
+(function () {
+  const TRUST = `{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "Service": "glue.amazonaws.com" },
+      "Action": "sts:AssumeRole"
+    }
+  ]
+}`;
+
+  const WORKSPACE = `{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListOwnWorkspacePrefix",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::aws-de-keystone-datasets",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "workspace/<userid>",
+            "workspace/<userid>/*"
+          ]
+        },
+        "Bool": {
+          "aws:SecureTransport": "true"
+        }
+      }
+    },
+    {
+      "Sid": "ReadWriteOwnWorkspaceObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::aws-de-keystone-datasets/workspace/<userid>/*",
+      "Condition": {
+        "Bool": {
+          "aws:SecureTransport": "true"
+        }
+      }
+    }
+  ]
+}`;
+
+  const VARIABLE = `"Resource": "arn:aws:s3:::aws-de-keystone-datasets/workspace/\${aws:username}/*"`;
+
+  const CLI_IDENTITY = `# Who is this CLI session?
+aws sts get-caller-identity
+
+# Managed policies on that user. Use the name at the end of Arn.
+aws iam list-attached-user-policies --user-name <your-user>`;
+
+  const CLI_ALLOW = `# Expect EvalDecision "allowed"
+aws iam simulate-custom-policy --policy-input-list file://keystone-workspace-s3.json --action-names s3:GetObject --resource-arns arn:aws:s3:::aws-de-keystone-datasets/workspace/<userid>/test.csv --context-entries "ContextKeyName=aws:SecureTransport,ContextKeyValues=true,ContextKeyType=boolean"`;
+
+  const CLI_DENY = `# Expect EvalDecision "implicitDeny"
+aws iam simulate-custom-policy --policy-input-list file://keystone-workspace-s3.json --action-names s3:GetObject --resource-arns arn:aws:s3:::aws-de-keystone-datasets/workspace/other_user/test.csv --context-entries "ContextKeyName=aws:SecureTransport,ContextKeyValues=true,ContextKeyType=boolean"`;
+
+  const CLI_PRINCIPAL = `# Live user. ReadOnlyAccess often still allows this object.
+aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::<account-id>:user/<your-user> --action-names s3:GetObject --resource-arns arn:aws:s3:::aws-de-keystone-datasets/workspace/other_user/test.csv --context-entries "ContextKeyName=aws:SecureTransport,ContextKeyValues=true,ContextKeyType=boolean"`;
+
+  const CLI_EASY = `# Group — organises users. No credentials. Cannot nest.
+aws iam add-user-to-group --user-name <your-user> --group-name DataEngineers_Batch
+
+# Role — temporary credentials. Glue / Lambda / cross-account.
+aws sts assume-role --role-arn arn:aws:iam::<account-id>:role/de-etl-role --role-session-name lab`;
+
+  const JSON_MEDIUM = `{
+  "Sid": "FullAccessShape",
+  "Effect": "Allow",
+  "Action": "s3:*",
+  "Resource": "*"
+}
+
+{
+  "Sid": "BlockEveryDelete",
+  "Effect": "Deny",
+  "Action": "s3:DeleteObject",
+  "Resource": "*"
+}`;
+
+  const JSON_HARD = `{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListRawPrefix",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::my-lakehouse",
+      "Condition": {
+        "StringLike": { "s3:prefix": ["raw", "raw/*"] }
+      }
+    },
+    {
+      "Sid": "ReadRawObjects",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::my-lakehouse/raw/*"
+    }
+  ]
+}`;
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function highlightJson(raw) {
+    const esc = escapeHtml(raw);
+    return esc.replace(/"(?:\\.|[^"\\])*"(?:\s*:)?|\b(?:true|false|null)\b/g, (m) => {
+      if (m === 'true' || m === 'false' || m === 'null') {
+        return '<span class="tok-bool">' + m + '</span>';
+      }
+      const colon = m.match(/\s*:$/);
+      if (colon) {
+        return '<span class="tok-key">' + m.slice(0, m.length - colon[0].length) + '</span>' + colon[0];
+      }
+      return '<span class="tok-str">' + m + '</span>';
+    });
+  }
+
+  function highlightCli(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      if (/^\s*#/.test(line)) return '<span class="tok-cmt">' + line + '</span>';
+      const slots = [];
+      const ph = (html) => {
+        const token = '\u0000' + slots.length + '\u0000';
+        slots.push(html);
+        return token;
+      };
+      let t = line.replace(/"[^"]*"|'[^']*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/(--[\w:-]+)/g, '<span class="tok-flag">$1</span>');
+      t = t.replace(/^(\s*)(aws)\b/, '$1<span class="tok-cmd">$2</span>');
+      slots.forEach((html, i) => {
+        t = t.split('\u0000' + i + '\u0000').join(html);
+      });
+      return t;
+    }).join('\n');
+  }
+
+  function fill(id, raw, lang) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    el.innerHTML = lang === 'json' ? highlightJson(raw) : highlightCli(raw);
+  }
+
+  fill('json-trust', TRUST, 'json');
+  fill('json-workspace', WORKSPACE, 'json');
+  fill('json-variable', VARIABLE, 'json');
+  fill('cli-identity', CLI_IDENTITY, 'cli');
+  fill('cli-sim-allow', CLI_ALLOW, 'cli');
+  fill('cli-sim-deny', CLI_DENY, 'cli');
+  fill('cli-sim-principal', CLI_PRINCIPAL, 'cli');
+  fill('cli-easy', CLI_EASY, 'cli');
+  fill('json-medium', JSON_MEDIUM, 'json');
+  fill('json-hard', JSON_HARD, 'json');
+
+  function copySync(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '0';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+
+  function flash(btn, label) {
+    const prev = btn.dataset.label || 'Copy';
+    btn.textContent = label;
+    btn.classList.toggle('is-copied', label === 'Copied!');
+    setTimeout(() => {
+      btn.textContent = prev;
+      btn.classList.remove('is-copied');
+    }, 1400);
+  }
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.dataset.label = 'Copy';
+    btn.addEventListener('click', () => {
+      const from = btn.getAttribute('data-copy-from');
+      const el = document.getElementById(from);
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      if (copySync(text)) {
+        flash(btn, 'Copied!');
+        return;
+      }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash(btn, 'Copied!')).catch(() => flash(btn, 'Copy failed'));
+        return;
+      }
+      flash(btn, 'Copy failed');
+    });
+  });
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) bump(s.id);
+      });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Day 3: IAM policy simulator, data-engineering IAM habits, and a retail team's day-to-day IAM setup.">
+<title>Day 3 — IAM Policy Simulator, Best Practices &amp; a Retail Day | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; scroll-padding-top: 7.5rem; }
+  @media (max-width: 720px) { html { scroll-padding-top: 12rem; } }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre {
+    white-space: pre;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    margin: 0;
+    color: #d4d4d8;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+  .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; }
+  .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+  .data-tbl td { font-size: 0.78rem; }
+  .step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 1.75rem; height: 1.75rem; border-radius: 0.5rem;
+    background: rgba(52, 211, 153, 0.12); border: 1px solid rgb(52 211 153 / 0.45);
+    color: rgb(110 231 183); font-size: 0.75rem; font-weight: 600; margin-right: 0.5rem; flex-shrink: 0;
+  }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+  details.interview-accordion > summary {
+    padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+    display: flex; align-items: flex-start; gap: 0.75rem;
+  }
+  details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+  details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+  details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+  .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+  .badge-medium { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(69 26 3 / 0.5); color: rgb(251 191 36); border: 1px solid rgb(245 158 11 / 0.4); flex-shrink: 0; }
+  .badge-hard { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(76 5 25 / 0.45); color: rgb(251 113 133); border: 1px solid rgb(244 63 94 / 0.4); flex-shrink: 0; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 3 day list">
+          Week 3 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">3</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../../index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="Day_02_IAM_Roles_and_Service_Execution.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Prev: IAM Day 2</a>
+      <a href="#simulator" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">Policy Simulator</a>
+      <a href="#best-practices" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">IAM Best Practices</a>
+      <a href="#retail-day" class="px-2.5 py-1.5 rounded-md text-teal-300/90 hover:text-white hover:bg-teal-500/10 whitespace-nowrap">Retail day</a>
+      <a href="#labs" class="px-2.5 py-1.5 rounded-md text-sky-300/90 hover:text-white hover:bg-sky-500/10 whitespace-nowrap">Hands-On Lab</a>
+      <a href="#interview" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Interview Prep</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(167,139,250,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(45,212,191,0.10),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">AWS IAM &amp; S3 Bridge · Day 3</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        IAM Policy Simulator, Security Best Practices &amp; a Retail Day
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Week 3 · Day 3 · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        A data engineer checks a permission before a Glue or Spark job fails.
+        The same habits — a role per job, one path for that job, HTTPS, and an audit of old keys — are how a retailer keeps orders, payments, and analysts apart.
+      </p>
+    </div>
+  </section>
+
+  <section id="simulator" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">1 · Policy simulator</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Testing and debugging permissions with the IAM Policy Simulator</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Open <strong class="text-zinc-200">IAM → Policy simulator</strong> and choose the user or role the job will use.
+        The tool dry-runs identity policies and the permissions boundary. It does not call S3, and it does not start Glue.
+        The old host <code class="font-mono text-zinc-300">policysim.aws.amazon.com</code> is retired. Day 1 already moved this class into the console.
+      </p>
+      <div class="grid md:grid-cols-3 gap-4 mt-8">
+        <div class="rounded-xl border border-emerald-500/40 bg-emerald-950/20 px-4 py-4">
+          <p class="text-[11px] font-mono text-emerald-300">Identity policy · evaluated</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">The Allows and Denies on the user, group, or role. This is the document you are usually debugging.</p>
+        </div>
+        <div class="rounded-xl border border-amber-500/40 bg-amber-950/20 px-4 py-4">
+          <p class="text-[11px] font-mono text-amber-300">Permissions boundary · evaluated</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">The ceiling, such as <code class="font-mono">keystone-boundary-abhila</code>. An identity Allow cannot pass a boundary Deny.</p>
+        </div>
+        <div class="rounded-xl border border-rose-500/40 bg-rose-950/20 px-4 py-4">
+          <p class="text-[11px] font-mono text-rose-300">Resource policy · not evaluated</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">The S3 bucket policy and the role trust policy are resource-based. A live request still reads them. An “allowed” row here is not a bucket-policy approval.</p>
+        </div>
+      </div>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Sample outcomes on <span class="font-mono">aws-de-keystone-datasets</span>. Row 3 is a guardrail you add. It is not already on <span class="font-mono">keystone-de-student-lab</span>.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Action</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Target resource ARN</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Simulated decision</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Root cause</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-mono text-emerald-200">s3:PutObject</td>
+              <td class="font-mono text-xs">arn:aws:s3:::aws-de-keystone-datasets/workspace/&lt;userid&gt;/sample.csv</td>
+              <td class="text-emerald-300">allowed</td>
+              <td>The lab policy Allow matches that object ARN. The job may write its own prefix.</td>
+            </tr>
+            <tr>
+              <td class="font-mono text-amber-200">s3:ListBucket</td>
+              <td class="font-mono text-xs">arn:aws:s3:::aws-de-keystone-datasets/workspace/&lt;userid&gt;/*</td>
+              <td class="text-amber-300">implicitDeny</td>
+              <td>ListBucket is a bucket action. The object ARN never matches. Use <span class="font-mono">arn:aws:s3:::aws-de-keystone-datasets</span> and set <span class="font-mono">s3:prefix</span>.</td>
+            </tr>
+            <tr>
+              <td class="font-mono text-rose-200">s3:PutObject</td>
+              <td class="font-mono text-xs">same object, request marked not HTTPS</td>
+              <td class="text-rose-300">explicitDeny</td>
+              <td>A Deny with <span class="font-mono">aws:SecureTransport</span> = false matches. That Deny beats the Allow. The simulator names the statement.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="text-xs text-zinc-500 mt-4 max-w-3xl">Training users also have <code class="font-mono">ReadOnlyAccess</code>. A simulation of <code class="font-mono">s3:GetObject</code> on someone else’s prefix can still say allowed. Test <code class="font-mono">s3:PutObject</code> when you want the prefix scope to decide.</p>
+
+      <div class="mt-8 max-w-4xl">
+        <p class="text-[11px] font-mono text-violet-300">CLI equivalent</p>
+        <p class="text-xs text-zinc-500 mt-1 mb-3">Replace the account and the user. <code class="font-mono">iam:SimulatePrincipalPolicy</code> is a read of IAM, not a write to the bucket.</p>
+        <div class="code-block rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-sim">Copy</button>
+          <pre id="cli-sim"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="best-practices" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">2 · Best practices</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">IAM best practices for data engineering workloads</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">Six swaps. The left column is how a first pipeline gets opened up. The right column is what you leave in place on a shared lake.</p>
+      <figure class="mt-8 rounded-2xl border border-amber-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/iam_day03_de_best_practices.png" alt="6 IAM Best Practices for Data Engineering Workloads" class="w-full h-auto block" width="1600" height="900" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">Lock root, give jobs a role, version a customer managed policy, give each job only its own path, require HTTPS, and audit unused keys.</figcaption>
+      </figure>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Area</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Anti-pattern · what beginners do</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Production practice · what data engineers do</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-semibold text-zinc-100">Root account</td>
+              <td>Build the pipeline while signed in as root, and leave an access key on that user.</td>
+              <td>Root stays locked, with MFA, and has no access keys. People and jobs use IAM identities.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Compute credentials</td>
+              <td>Paste an <span class="font-mono">AKIA</span> key into Glue, Lambda, EC2 user data, or a git repo.</td>
+              <td>The service assumes a role. The session key starts with <span class="font-mono">ASIA</span> and expires.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Policy reuse</td>
+              <td>Paste a fresh inline policy onto every role and lose track of the copies.</td>
+              <td>One customer managed policy, versioned, attached to each job role. Inline only when that permission must die with the role.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Each job, its own path</td>
+              <td>One role can read and write the whole lake, including another team’s data.</td>
+              <td>The orders job may list and write <span class="font-mono">raw/orders/</span> only. <span class="font-mono">s3:ListBucket</span> stays on the bucket ARN with <span class="font-mono">s3:prefix</span>. Get and Put stay on <span class="font-mono">raw/orders/*</span>. That role cannot open <span class="font-mono">raw/payments/</span>.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Condition guardrails</td>
+              <td>Allow the action with no condition, including plain HTTP.</td>
+              <td>Deny the call when <span class="font-mono">aws:SecureTransport</span> is false, so the request has to be HTTPS.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Credential auditing</td>
+              <td>Never look at which keys are still active.</td>
+              <td>IAM Access Analyzer flags access that is broader than you intended. The credential report shows unused users and old access keys.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mt-8 max-w-4xl">
+        <p class="text-[11px] font-mono text-amber-300">HTTPS guardrail · identity policy</p>
+        <p class="text-xs text-zinc-500 mt-1 mb-3">The simulator can show this Deny. The same condition on a bucket policy is invisible to the simulator and still blocks the live call.</p>
+        <div class="code-block rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-tls">Copy</button>
+          <pre id="json-tls"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="retail-day" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-teal-300/90">3 · A retail day</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">How a retailer sets IAM up on a normal Monday</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        You are the data engineer for a national retail chain. Overnight, stores drop point-of-sale files and the website drops orders into one lake bucket, <code class="font-mono text-zinc-200">retail-lake</code>.
+        Payments is another team. Analysts in the stores want a dashboard. Nobody on your team signs in as root, and no job carries an <code class="font-mono text-zinc-200">AKIA</code> key.
+      </p>
+      <figure class="mt-8 rounded-2xl border border-teal-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/iam_day03_retail_roles.png" alt="Retail lake IAM drawn with AWS icons. Four lanes. Glue ingest assumes retail-orders-ingest-role and may put raw/orders. The curate job assumes retail-orders-curate-role, gets raw/orders, and puts curated/orders. The store analyst assumes retail-analytics-role and may get curated/orders. The payments team assumes retail-payments-role and may get and put raw/payments. No arrow means no access." class="w-full h-auto block" width="1702" height="1608" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">One bucket, <span class="font-mono">retail-lake</span>. Read each lane top to bottom: the job, the role it assumes, and the only prefix that arrow reaches. No arrow means no access. <span class="font-mono">glue.amazonaws.com</span> on the ingest role is the trust policy. The Get and Put labels are the permission policy.</figcaption>
+      </figure>
+
+      <div class="grid lg:grid-cols-2 gap-4 mt-8">
+        <article class="rounded-xl border border-zinc-800 bg-black/30 p-5">
+          <p class="text-[11px] font-mono text-teal-300">Before the jobs start</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">Platform locked the root user. You sign in with SSO. Each pipeline has its own role and a customer managed policy. Glue is allowed to assume a role only because <code class="font-mono">glue.amazonaws.com</code> is on that role’s trust policy. Your laptop never holds the job’s credentials.</p>
+        </article>
+        <article class="rounded-xl border border-zinc-800 bg-black/30 p-5">
+          <p class="text-[11px] font-mono text-teal-300">The paths in the lake</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed"><code class="font-mono">raw/orders/</code> is the landing zone your ingest job writes. <code class="font-mono">curated/orders/</code> is what the nightly model publishes. <code class="font-mono">raw/payments/</code> belongs to the payments team. Your roles are not on that path.</p>
+        </article>
+      </div>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Same bucket. Four roles. Each one can touch only the path its job needs.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Who shows up today</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Role</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What that role may do</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Nightly Glue ingest</td>
+              <td class="font-mono text-xs">retail-orders-ingest-role</td>
+              <td>List and put objects under <span class="font-mono">raw/orders/</span>. Trust policy principal: <span class="font-mono">glue.amazonaws.com</span>.</td>
+            </tr>
+            <tr>
+              <td>Your curate job</td>
+              <td class="font-mono text-xs">retail-orders-curate-role</td>
+              <td>Read <span class="font-mono">raw/orders/</span>. Write <span class="font-mono">curated/orders/</span>. No access to payments.</td>
+            </tr>
+            <tr>
+              <td>Store analyst</td>
+              <td class="font-mono text-xs">retail-analytics-role</td>
+              <td>Read <span class="font-mono">curated/orders/</span> for the dashboard. Cannot list or read raw files.</td>
+            </tr>
+            <tr>
+              <td>Payments team</td>
+              <td class="font-mono text-xs">retail-payments-role</td>
+              <td><span class="font-mono">raw/payments/</span> only. Your orders roles are not in this policy.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <ol class="mt-8 space-y-4 max-w-3xl">
+        <li class="rounded-xl border border-zinc-800 bg-black/30 px-5 py-4 text-sm text-zinc-300 leading-relaxed">
+          <span class="text-[11px] font-mono text-teal-300">Morning</span>
+          <p class="mt-1">The Glue ingest job assumes <code class="font-mono">retail-orders-ingest-role</code> and lands <code class="font-mono">raw/orders/year=2026/month=12/orders_01.parquet</code>. If the trust policy is missing <code class="font-mono">glue.amazonaws.com</code>, the job never reaches the bucket. You fix the trust policy, not the S3 action list.</p>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-black/30 px-5 py-4 text-sm text-zinc-300 leading-relaxed">
+          <span class="text-[11px] font-mono text-teal-300">The failure</span>
+          <p class="mt-1">Your curate job dies with <code class="font-mono">AccessDenied</code> while writing <code class="font-mono">curated/orders/</code>. You do not restart the cluster. You open the policy simulator on <code class="font-mono">retail-orders-curate-role</code>, action <code class="font-mono">s3:PutObject</code>, resource <code class="font-mono">curated/orders/orders_01.parquet</code>. The decision is <code class="font-mono">implicitDeny</code>: the policy still names only <code class="font-mono">raw/orders/*</code>.</p>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-black/30 px-5 py-4 text-sm text-zinc-300 leading-relaxed">
+          <span class="text-[11px] font-mono text-teal-300">The fix</span>
+          <p class="mt-1">You add <code class="font-mono">curated/orders/*</code> to that role’s customer managed policy, run the simulator again, and see <code class="font-mono">allowed</code>. Then you rerun the job. You do not attach <code class="font-mono">AmazonS3FullAccess</code> to get through the morning.</p>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-black/30 px-5 py-4 text-sm text-zinc-300 leading-relaxed">
+          <span class="text-[11px] font-mono text-teal-300">The ask from the stores</span>
+          <p class="mt-1">A regional manager wants “access to all S3” for a sales dashboard. You give the analyst role <code class="font-mono">s3:GetObject</code> on <code class="font-mono">curated/orders/*</code>. Payments stays with <code class="font-mono">retail-payments-role</code>. Later, IAM Access Analyzer flags a test role that can still read <code class="font-mono">raw/payments/</code>. You remove that statement the same day.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-4 border-b border-zinc-800 bg-gradient-to-b from-sky-950/20 to-transparent" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-sky-300/90">4 · Hands-on</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Guided hands-on lab</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">CloudShell, region <code class="font-mono text-zinc-200">ap-south-1</code>, bucket <code class="font-mono text-zinc-200">aws-de-keystone-datasets</code>. Your path is <code class="font-mono text-zinc-200">workspace/&lt;userid&gt;/</code>. Dry-run PutObject on your prefix, then on someone else’s.</p>
+
+      <article class="mt-8 rounded-xl border border-zinc-800 bg-black/30 p-5">
+        <p class="text-[11px] font-mono text-violet-300">IAM policy simulator dry-run</p>
+        <h3 class="text-lg font-semibold text-white mt-1">PutObject on your prefix, then on someone else’s</h3>
+        <ol class="mt-4 space-y-3 text-sm text-zinc-300 list-decimal pl-5 max-w-3xl leading-relaxed">
+          <li>Run the identity command below. The last segment of <code class="font-mono">Arn</code> is <code class="font-mono">&lt;userid&gt;</code>. The account id in the same ARN is <code class="font-mono">&lt;account-id&gt;</code>.</li>
+          <li>IAM → <strong class="text-zinc-100">Policy simulator</strong> → existing policies → select your IAM user.</li>
+          <li>Action <code class="font-mono">s3:PutObject</code>. Resource <code class="font-mono">arn:aws:s3:::aws-de-keystone-datasets/workspace/&lt;userid&gt;/sample.csv</code>. Expect <strong class="text-emerald-300">allowed</strong>.</li>
+          <li>Change only the key to <code class="font-mono">workspace/other_user/sample.csv</code>. Expect <strong class="text-amber-300">implicitDeny</strong>. Nothing allowed that Put. It is not an explicit Deny.</li>
+          <li>Leave <code class="font-mono">s3:GetObject</code> for the debrief. <code class="font-mono">ReadOnlyAccess</code> can still allow a Get of another prefix. Put is the action this lab is judging.</li>
+        </ol>
+        <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-lab-sim">Copy</button>
+          <pre id="cli-lab-sim"></pre>
+        </div>
+        <p class="mt-4 text-sm text-zinc-300 rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-4 py-3"><strong class="text-emerald-300">Done when:</strong> your prefix is allowed, and <code class="font-mono">other_user</code> is an implicit deny on PutObject.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-4 border-t border-zinc-800 bg-zinc-900/30" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-400/90">5 · Interview prep</span>
+      <h2 class="text-2xl font-bold text-white mt-1">Daily interview prep</h2>
+      <p class="text-sm text-zinc-500 mt-2 max-w-3xl">Answer out loud, then open the card for the model answer, a snippet, and the trap.</p>
+
+      <details class="interview-accordion mt-8 max-w-4xl">
+        <summary>
+          <span class="badge-easy">EASY</span>
+          <span>Does Amazon S3 actually have folders like a Windows or Linux filesystem? How does S3 organize files?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> S3 is a flat key-value object store. <code class="font-mono">raw/orders/year=2026/month=12/orders_01.parquet</code> is one key string. The <code class="font-mono">/</code> is a delimiter the console and the CLI use to group keys into a prefix. Nothing is created when you “open a folder.” The object exists when you PUT that key.</p>
+          <p><strong class="text-zinc-300">CLI snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-easy">Copy</button>
+            <pre id="cli-easy"></pre>
+          </div>
+          <p class="rounded-lg border border-emerald-900/40 bg-emerald-950/20 p-3"><strong class="text-emerald-300">Interviewer trap:</strong> Saying yes. S3 is a flat key-value object store. The slash in an object key is a string delimiter used to group keys into logical prefixes.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-medium">MEDIUM</span>
+          <span>Your Spark/Glue ETL job suddenly fails with AccessDenied when writing to S3. How can you test and pinpoint which exact IAM policy statement is blocking it without re-running the Spark cluster?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> Take the Glue execution role ARN, the action the job called, and the object ARN it wrote. Run that triple through the IAM policy simulator, in the console or with <code class="font-mono">aws iam simulate-principal-policy</code>. The result is allowed, implicitDeny, or explicitDeny, and it names the statement that matched. You do not start the cluster to learn that.</p>
+          <p><strong class="text-zinc-300">CLI snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-medium">Copy</button>
+            <pre id="cli-medium"></pre>
+          </div>
+          <p class="rounded-lg border border-amber-900/40 bg-amber-950/20 p-3"><strong class="text-amber-300">Interviewer trap:</strong> Attaching <code class="font-mono">AmazonS3FullAccess</code> and rerunning the job. Use the simulator with the Glue role ARN, the S3 action, and the target prefix ARN, and read the denied statement. The simulator still does not evaluate the bucket policy. If it says allowed and the job is denied, that bucket policy or the KMS key policy is the next document.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-hard">HARD</span>
+          <span>Your nightly Python ingestion script attempts to upload a single 12 GB raw database dump to S3 using put_object and fails immediately. Why did it fail, what are S3’s object size thresholds, and how should you upload it reliably?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> One <code class="font-mono">PutObject</code> request cannot exceed 5 GB, so a 12 GB body fails at once with <code class="font-mono">EntityTooLarge</code>. S3 objects can be up to 5 TB. Anything larger than 5 GB must use multipart upload. AWS recommends multipart above 100 MB. <code class="font-mono">s3.upload_file()</code> switches to multipart on its own (the boto3 default threshold is 8 MB), uploads parts in parallel, and retries a failed part without starting the whole object again.</p>
+          <p><strong class="text-zinc-300">Python snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-hard">Copy</button>
+            <pre id="py-hard"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Raising a Lambda or script timeout. The call failed on size, not on time. A single PUT stops at 5 GB. Multipart is how a 12 GB dump goes up, and <code class="font-mono">upload_file</code> is the call that does that split.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 3 · Day 3 · IAM policy simulator, security habits, and an introduction to S3 ·
+  <a href="Day_02_IAM_Roles_and_Service_Execution.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← IAM Day 2</a>
+  ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 3 index</a>
+  <p class="mt-2 text-zinc-600">Dry-run the identity policy and the boundary. Give each job only its own path. On a retail lake, orders, curated tables, and payments are three different roles.</p>
+  <p class="mt-2 text-zinc-600">Next: <a href="Day_04_S3_Architecture_Storage_Classes_and_Lifecycle.html" class="text-emerald-400 hover:text-emerald-300">Day 4 — S3 architecture, storage classes, and lifecycle</a>.</p>
+</footer>
+
+<script>
+(function () {
+  const CLI_SIM = `aws iam simulate-principal-policy \\
+  --policy-source-arn arn:aws:iam::<account-id>:user/<userid> \\
+  --action-names s3:GetObject s3:PutObject \\
+  --resource-arns arn:aws:s3:::aws-de-keystone-datasets/workspace/<userid>/sample.csv`;
+
+  const JSON_TLS = `{
+  "Sid": "DenyInsecureTransport",
+  "Effect": "Deny",
+  "Action": "s3:*",
+  "Resource": [
+    "arn:aws:s3:::aws-de-keystone-datasets",
+    "arn:aws:s3:::aws-de-keystone-datasets/*"
+  ],
+  "Condition": {
+    "Bool": { "aws:SecureTransport": "false" }
+  }
+}`;
+
+  const CLI_LAB_SIM = `aws sts get-caller-identity
+
+aws iam simulate-principal-policy \\
+  --policy-source-arn arn:aws:iam::<account-id>:user/<userid> \\
+  --action-names s3:PutObject \\
+  --resource-arns arn:aws:s3:::aws-de-keystone-datasets/workspace/<userid>/sample.csv
+
+aws iam simulate-principal-policy \\
+  --policy-source-arn arn:aws:iam::<account-id>:user/<userid> \\
+  --action-names s3:PutObject \\
+  --resource-arns arn:aws:s3:::aws-de-keystone-datasets/workspace/other_user/sample.csv`;
+
+  const CLI_EASY = `aws s3api list-objects-v2 \\
+  --bucket aws-de-keystone-datasets \\
+  --prefix raw/orders/year=2026/month=12/ \\
+  --query "Contents[].Key" \\
+  --region ap-south-1`;
+
+  const CLI_MEDIUM = `aws iam simulate-principal-policy \\
+  --policy-source-arn arn:aws:iam::<account-id>:role/<userid>-glue-role \\
+  --action-names s3:PutObject \\
+  --resource-arns arn:aws:s3:::aws-de-keystone-datasets/workspace/<userid>/sample.csv`;
+
+  const PY_HARD = `import boto3
+
+s3 = boto3.client("s3", region_name="ap-south-1")
+# put_object: one request, hard stop at 5 GB.
+# upload_file: multipart, retries a failed part.
+s3.upload_file(
+    "dump.bin",
+    "aws-de-keystone-datasets",
+    "workspace/<userid>/raw/dump.bin",
+)`;
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function highlightJson(raw) {
+    const esc = escapeHtml(raw);
+    return esc.replace(/"(?:\\.|[^"\\])*"(?:\s*:)?|\b(?:true|false|null)\b/g, (m) => {
+      if (m === 'true' || m === 'false' || m === 'null') return '<span class="tok-bool">' + m + '</span>';
+      const colon = m.match(/\s*:$/);
+      if (colon) return '<span class="tok-key">' + m.slice(0, m.length - colon[0].length) + '</span>' + colon[0];
+      return '<span class="tok-str">' + m + '</span>';
+    });
+  }
+
+  function highlightCli(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/(^|\s)(--[\w-]+)/g, '$1<span class="tok-flag">$2</span>');
+      t = t.replace(/^aws\b/, '<span class="tok-cmd">aws</span>');
+      slots.forEach((html, i) => { t = t.split('\u0000' + i + '\u0000').join(html); });
+      return t;
+    }).join('\n');
+  }
+
+  function highlightPy(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/"""[\s\S]*"""|'''[\s\S]*'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/\b(?:True|False|None)\b/g, '<span class="tok-bool">$&</span>');
+      t = t.replace(/\b(?:and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield|if)\b/g, '<span class="tok-cmd">$&</span>');
+      slots.forEach((html, i) => { t = t.split('\u0000' + i + '\u0000').join(html); });
+      return t;
+    }).join('\n');
+  }
+
+  function fill(id, raw, lang) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    el.innerHTML = lang === 'json' ? highlightJson(raw) : lang === 'py' ? highlightPy(raw) : highlightCli(raw);
+  }
+
+  fill('cli-sim', CLI_SIM, 'cli');
+  fill('json-tls', JSON_TLS, 'json');
+  fill('cli-lab-sim', CLI_LAB_SIM, 'cli');
+  fill('cli-easy', CLI_EASY, 'cli');
+  fill('cli-medium', CLI_MEDIUM, 'cli');
+  fill('py-hard', PY_HARD, 'py');
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = document.getElementById(btn.getAttribute('data-copy-from'));
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      const flash = (label) => {
+        btn.textContent = label;
+        btn.classList.toggle('is-copied', label === 'Copied!');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1400);
+      };
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '0';
+      ta.style.top = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      ta.remove();
+      if (ok) { flash('Copied!'); return; }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash('Copied!')).catch(() => flash('Copy failed'));
+        return;
+      }
+      flash('Copy failed');
+    });
+  });
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) bump(s.id); });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>

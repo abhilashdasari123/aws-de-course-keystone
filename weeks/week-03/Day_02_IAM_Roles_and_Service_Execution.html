@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Day 2: who may assume an IAM role, what the temporary session may do, then a separate AssumeRole lab.">
+<title>Day 2 — Trust Policy and the IAM Role | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; scroll-padding-top: 7.5rem; }
+  @media (max-width: 720px) { html { scroll-padding-top: 12rem; } }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre {
+    white-space: pre;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    margin: 0;
+    color: #d4d4d8;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+  details.interview-accordion > summary {
+    padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+    display: flex; align-items: flex-start; gap: 0.75rem;
+  }
+  details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+  details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+  details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+  .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 3 day list">
+          Week 3 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">2</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../../index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="Day_01_IAM_Foundations_and_Policies.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Day 1</a>
+      <a href="#mental-model" class="px-2.5 py-1.5 rounded-md text-rose-300/90 hover:text-white hover:bg-rose-500/10 whitespace-nowrap" title="The badge analogy">1 Badge</a>
+      <a href="#interactive-flow" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap" title="Live trust vs. permission">2 Diagram</a>
+      <a href="#sts-token" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap" title="STS credentials">3 STS</a>
+      <a href="#labs" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap" title="CloudShell lab">4 Lab</a>
+      <a href="#interview" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap" title="Check understanding">5 Check</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(52,211,153,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(251,191,36,0.10),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">Section 5 · AWS IAM · Day 2</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        Trust policy and the IAM role
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Section 5: AWS IAM (2 of 2) · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        An IAM role hands out a short-lived session instead of a permanent access key.
+        The trust policy decides who receives that session, STS issues it, and the permission policy decides what the session may call.
+      </p>
+      <div class="grid md:grid-cols-3 gap-3 mt-8 max-w-5xl">
+        <div class="rounded-xl border border-violet-500/40 bg-violet-950/40 px-4 py-4">
+          <p class="text-[11px] font-mono text-violet-300">Trust policy</p>
+          <p class="text-sm text-zinc-200 mt-2 leading-relaxed">The bouncer at the door. Checks WHO is asking to enter (<code class="font-mono text-violet-200">sts:AssumeRole</code>).</p>
+        </div>
+        <div class="rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-4">
+          <p class="text-[11px] font-mono text-amber-300">STS token</p>
+          <p class="text-sm text-zinc-200 mt-2 leading-relaxed">The temporary visitor badge. Expires automatically (<code class="font-mono text-amber-200">ASIA...</code> key).</p>
+        </div>
+        <div class="rounded-xl border border-teal-500/40 bg-teal-950/30 px-4 py-4">
+          <p class="text-[11px] font-mono text-teal-300">Permission policy</p>
+          <p class="text-sm text-zinc-200 mt-2 leading-relaxed">The room keycard. Checks WHAT the badge can touch (<code class="font-mono text-teal-200">s3:GetObject</code>, etc.).</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-3 mt-8">
+        <a href="#mental-model" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition-colors">
+          Start with the badge
+        </a>
+        <a href="#labs" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-zinc-600 text-zinc-200 hover:bg-zinc-800 font-semibold text-sm transition-colors">
+          Jump to the lab
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section id="mental-model" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-rose-300/90">1 · The badge analogy</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Why not just use IAM users everywhere?</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">A user access key is a password that never clocks out. A role is a badge AWS prints for a few minutes, and only for a caller on the trust list.</p>
+
+      <div class="grid md:grid-cols-2 gap-4 mt-8">
+        <div class="rounded-xl border border-rose-500/50 bg-rose-950/20 px-5 py-5">
+          <p class="text-[11px] font-mono text-rose-300">The problem</p>
+          <h3 class="text-lg font-semibold text-white mt-1">Static keys <span class="font-mono text-rose-200">AKIA...</span></h3>
+          <p class="text-sm text-zinc-300 mt-3 leading-relaxed">Hardcoded credentials on an EC2 server or shared across accounts never expire. If leaked, attackers have permanent access.</p>
+        </div>
+        <div class="rounded-xl border border-emerald-500/50 bg-emerald-950/20 px-5 py-5">
+          <p class="text-[11px] font-mono text-emerald-300">The role solution</p>
+          <h3 class="text-lg font-semibold text-white mt-1">IAM role + temporary keys <span class="font-mono text-emerald-200">ASIA...</span></h3>
+          <p class="text-sm text-zinc-300 mt-3 leading-relaxed">No permanent password or access key. AWS issues a short-lived badge (<code class="font-mono text-emerald-200">DurationSeconds</code>) only to trusted callers.</p>
+        </div>
+      </div>
+
+      <h3 class="text-lg font-semibold text-white mt-10">Where a trust policy is used</h3>
+      <p class="mt-2 max-w-3xl text-sm text-zinc-400 leading-relaxed">A trust policy is how AWS gives temporary access without handing someone a long-term access key.</p>
+      <ul class="mt-4 grid sm:grid-cols-2 gap-3 text-sm text-zinc-300">
+        <li class="rounded-lg border border-zinc-800 bg-black/30 px-4 py-3"><strong class="text-zinc-100">Cross-account access.</strong> A user in account A assumes a role in account B.</li>
+        <li class="rounded-lg border border-zinc-800 bg-black/30 px-4 py-3"><strong class="text-zinc-100">Service roles.</strong> EC2, Lambda, or Glue assumes a role to call other AWS APIs. <code class="font-mono">ec2.amazonaws.com</code> is this case.</li>
+        <li class="rounded-lg border border-zinc-800 bg-black/30 px-4 py-3"><strong class="text-zinc-100">Federation.</strong> A user from an external identity provider assumes a role.</li>
+        <li class="rounded-lg border border-zinc-800 bg-black/30 px-4 py-3"><strong class="text-zinc-100">Temporary access.</strong> A person gets a session that expires. <code class="font-mono">john.doe</code> receives an <code class="font-mono">ASIA</code> key.</li>
+        <li class="rounded-lg border border-zinc-800 bg-black/30 px-4 py-3 sm:col-span-2"><strong class="text-zinc-100">CI/CD pipelines.</strong> A deployment tool assumes a role to deploy.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="interactive-flow" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">2 · Diagram</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Live trust vs. permission</h2>
+      <figure class="mt-8 rounded-2xl border border-violet-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/iam_day02_trust_vs_permission_policy.png" alt="Trust policy and IAM role. john.doe and ec2.amazonaws.com are allowed to call sts:AssumeRole on s3-read-write-role and receive temporary credentials. other-user, lambda.amazonaws.com, and account 999888777666 are denied and get no credentials. The permission policy then allows s3:GetObject, s3:PutObject, and s3:DeleteObject on data-bucket." class="w-full h-auto block" width="1024" height="571" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed"><span class="font-mono">john.doe</span> and <span class="font-mono">ec2.amazonaws.com</span> are on the trust policy, so <span class="font-mono">AssumeRole</span> returns temporary credentials. <span class="font-mono">other-user</span>, <span class="font-mono">lambda.amazonaws.com</span>, and account <span class="font-mono">999888777666</span> stop there: no key, and no call to the bucket. The permission policy is checked on the later S3 call: <span class="font-mono">s3:GetObject</span>, <span class="font-mono">s3:PutObject</span>, and <span class="font-mono">s3:DeleteObject</span> on <span class="font-mono">data-bucket</span>.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="sts-token" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">3 · STS credentials</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">What STS hands back</h2>
+      <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">
+        <code class="font-mono text-zinc-200">sts:AssumeRole</code> checks the trust policy, then returns three fields plus an expiration.
+        The caller sets <code class="font-mono">DurationSeconds</code> on that call. When <code class="font-mono">Expiration</code> passes, all three stop. A long-term IAM user key does not expire on its own.
+      </p>
+      <div class="grid md:grid-cols-3 gap-4 mt-8">
+        <div class="rounded-xl border border-amber-500/35 bg-amber-950/20 px-4 py-4">
+          <p class="text-[11px] font-mono text-amber-300">AccessKeyId</p>
+          <p class="text-sm text-zinc-200 mt-2 font-medium">Starts with <span class="font-mono">ASIA</span></p>
+          <p class="text-xs text-zinc-400 mt-2 leading-relaxed">A temporary key. An <span class="font-mono">AKIA</span> prefix is a long-term IAM user key.</p>
+        </div>
+        <div class="rounded-xl border border-amber-500/35 bg-amber-950/20 px-4 py-4">
+          <p class="text-[11px] font-mono text-amber-300">SecretAccessKey</p>
+          <p class="text-sm text-zinc-200 mt-2 font-medium">The signing secret</p>
+          <p class="text-xs text-zinc-400 mt-2 leading-relaxed">Shown once in the AssumeRole response. Keep it for that session. Do not write it to a log.</p>
+        </div>
+        <div class="rounded-xl border border-amber-500/35 bg-amber-950/20 px-4 py-4">
+          <p class="text-[11px] font-mono text-amber-300">SessionToken</p>
+          <p class="text-sm text-zinc-200 mt-2 font-medium">Required third field</p>
+          <p class="text-xs text-zinc-400 mt-2 leading-relaxed">An S3 client that sends the <span class="font-mono">ASIA</span> key without <span class="font-mono">aws_session_token</span> is rejected.</p>
+        </div>
+      </div>
+
+      <div class="mt-8 max-w-3xl">
+        <h3 class="text-sm font-semibold text-amber-200">Example <span class="font-mono">sts:AssumeRole</span> response</h3>
+        <p class="text-xs text-zinc-500 mt-1">Documentation sample for <code class="font-mono">s3-read-write-role</code>. These values are not live keys. Match this shape in the CLI or SDK before you run the lab script.</p>
+        <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-sts">Copy</button>
+          <pre id="json-sts"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-4 border-b border-zinc-800 bg-gradient-to-b from-amber-950/20 to-transparent" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">4 · CloudShell lab</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Assume the role, then list</h2>
+      <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">This lab uses your user and <code class="font-mono text-zinc-300">abhila-glue-role</code>. The names, the bucket, and the actions differ from <code class="font-mono text-zinc-300">s3-read-write-role</code>. The two checks are the same: trust on <code class="font-mono text-zinc-300">AssumeRole</code>, permission on the later list.</p>
+
+      <article class="mt-8 rounded-2xl border border-amber-500/35 bg-amber-950/15 p-5 lg:p-6">
+        <p class="text-[11px] font-mono text-amber-300">Step A</p>
+        <h3 class="text-lg font-semibold text-white mt-1">Pre-lab setup and scenario</h3>
+        <dl class="mt-4 grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+          <div class="rounded-lg border border-amber-500/25 bg-black/30 px-3 py-3">
+            <dt class="text-[11px] font-mono text-amber-300/90">Region</dt>
+            <dd class="mt-1 font-mono text-zinc-100">ap-south-1</dd>
+          </div>
+          <div class="rounded-lg border border-amber-500/25 bg-black/30 px-3 py-3">
+            <dt class="text-[11px] font-mono text-amber-300/90">CloudShell user</dt>
+            <dd class="mt-1 font-mono text-zinc-100">abhila</dd>
+          </div>
+          <div class="rounded-lg border border-amber-500/25 bg-black/30 px-3 py-3">
+            <dt class="text-[11px] font-mono text-amber-300/90">Role, already created</dt>
+            <dd class="mt-1 font-mono text-zinc-100">abhila-glue-role</dd>
+          </div>
+          <div class="rounded-lg border border-amber-500/25 bg-black/30 px-3 py-3">
+            <dt class="text-[11px] font-mono text-amber-300/90">Bucket</dt>
+            <dd class="mt-1 font-mono text-zinc-100">aws-de-keystone-datasets</dd>
+          </div>
+        </dl>
+        <p class="mt-4 text-sm text-amber-50 leading-relaxed">List <code class="font-mono">workspace/abhila/</code> with your own credentials. Then call <code class="font-mono">AssumeRole</code> on <code class="font-mono">abhila-glue-role</code> and build a new S3 client from the temporary access key, secret, and session token. List that same prefix again.</p>
+        <p class="mt-2 text-sm text-amber-100/90 leading-relaxed">Done when the printout shows <code class="font-mono">user/abhila</code>, an <code class="font-mono">ASIA</code> key with an expiration, <code class="font-mono">assumed-role/abhila-glue-role/etl-run</code>, and the same keys a second time.</p>
+        <p class="mt-3 text-xs text-zinc-400 leading-relaxed">Prepared before class, not built live. Permissions boundary <code class="font-mono">keystone-boundary-abhila</code>, inline <code class="font-mono">workspace-s3</code> on <code class="font-mono">workspace/abhila/</code>, and inline <code class="font-mono">whoami</code> allowing <code class="font-mono">sts:GetCallerIdentity</code>. Without <code class="font-mono">whoami</code>, the S3 list as the role still works and print 3 fails. Paste into CloudShell and run <code class="font-mono text-zinc-200">python3 cloudtrail_who_did_it.py</code>.</p>
+      </article>
+
+      <article class="mt-6 rounded-2xl border border-zinc-800 bg-zinc-900/30 p-5 lg:p-6">
+        <p class="text-[11px] font-mono text-zinc-400">Step B</p>
+        <h3 class="text-lg font-semibold text-white mt-1">Inspect the role’s two policies</h3>
+        <div class="grid lg:grid-cols-2 gap-4 mt-4">
+          <div class="min-w-0">
+            <h4 class="text-sm font-semibold text-violet-200">Lab trust policy</h4>
+            <p class="mt-2 rounded-lg border border-violet-500/30 bg-violet-950/20 px-3 py-2 text-xs text-zinc-300 leading-relaxed"><code class="font-mono text-violet-200">arn:aws:iam::275214305800:user/abhila</code> is the CloudShell caller, so AssumeRole succeeds in class. <code class="font-mono text-violet-200">glue.amazonaws.com</code> is on the same list so a Glue job can assume this role later. Neither statement names the bucket.</p>
+            <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+              <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-lab-trust">Copy</button>
+              <pre id="json-lab-trust"></pre>
+            </div>
+          </div>
+          <div class="min-w-0">
+            <h4 class="text-sm font-semibold text-teal-200">Lab permission policy</h4>
+            <p class="mt-2 rounded-lg border border-teal-500/30 bg-teal-950/20 px-3 py-2 text-xs text-zinc-300 leading-relaxed"><code class="font-mono text-teal-200">workspace/abhila/*</code> is the only object path this role may touch. <code class="font-mono text-teal-200">s3:ListBucket</code> is on the bucket ARN, limited by <code class="font-mono text-teal-200">s3:prefix</code>. <code class="font-mono text-teal-200">s3:GetObject</code> and <code class="font-mono text-teal-200">s3:PutObject</code> are on that prefix. Print 4 uses this document.</p>
+            <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+              <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-lab-permission">Copy</button>
+              <pre id="json-lab-permission"></pre>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="mt-6 rounded-2xl border border-zinc-800 bg-black/20 p-5 lg:p-6">
+        <p class="text-[11px] font-mono text-zinc-400">Step C</p>
+        <h3 class="text-lg font-semibold text-white mt-1">Run the script and decode the four prints</h3>
+        <div class="grid lg:grid-cols-2 gap-4 mt-4 items-start">
+          <div class="code-block min-w-0 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-demo">Copy</button>
+            <pre id="py-demo"></pre>
+          </div>
+          <div class="min-w-0 overflow-x-auto rounded-xl border border-zinc-800">
+            <table class="w-full text-sm text-left">
+              <thead>
+                <tr class="border-b border-zinc-800 bg-zinc-900/70">
+                  <th class="px-3 py-3 font-semibold text-zinc-200" scope="col">Print</th>
+                  <th class="px-3 py-3 font-semibold text-zinc-200" scope="col">What the terminal shows</th>
+                  <th class="px-3 py-3 font-semibold text-zinc-200" scope="col">Which check</th>
+                </tr>
+              </thead>
+              <tbody class="text-zinc-300 text-xs leading-relaxed">
+                <tr class="border-b border-zinc-800/80">
+                  <td class="px-3 py-3 align-top font-semibold text-zinc-100 whitespace-nowrap">1 · Identity</td>
+                  <td class="px-3 py-3 align-top"><code class="font-mono">user/abhila</code>, then the object keys under <code class="font-mono">workspace/abhila/</code>. <code class="font-mono">user_s3.list_objects_v2</code> runs before any role exists in this script.</td>
+                  <td class="px-3 py-3 align-top">The user’s own policy. A normal script can do this line with no <code class="font-mono">AssumeRole</code>.</td>
+                </tr>
+                <tr class="border-b border-zinc-800/80">
+                  <td class="px-3 py-3 align-top font-semibold text-amber-200 whitespace-nowrap">2 · Credentials issued</td>
+                  <td class="px-3 py-3 align-top">An <code class="font-mono">ASIA</code> key and an expiration about 15 minutes ahead. The script asks for <code class="font-mono">DurationSeconds=900</code>.</td>
+                  <td class="px-3 py-3 align-top">Trust policy. <code class="font-mono">user/abhila</code> is on the allow-list, so STS returns the session. This call does not look at the bucket.</td>
+                </tr>
+                <tr class="border-b border-zinc-800/80">
+                  <td class="px-3 py-3 align-top font-semibold text-violet-200 whitespace-nowrap">3 · New assumed-role ARN</td>
+                  <td class="px-3 py-3 align-top"><code class="font-mono">assumed-role/abhila-glue-role/etl-run</code></td>
+                  <td class="px-3 py-3 align-top">The temporary credentials, plus inline <code class="font-mono">whoami</code> allowing <code class="font-mono">sts:GetCallerIdentity</code>. Without <code class="font-mono">whoami</code>, this line fails and the S3 list still works.</td>
+                </tr>
+                <tr>
+                  <td class="px-3 py-3 align-top font-semibold text-teal-200 whitespace-nowrap">4 · S3 list via role</td>
+                  <td class="px-3 py-3 align-top">The same keys as print 1. <code class="font-mono">role_s3.list_objects_v2</code> sends the temporary key.</td>
+                  <td class="px-3 py-3 align-top">Permission policy on <code class="font-mono">workspace/abhila/</code>. AWS does not read the trust policy again. Same objects, different caller.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="mt-4 text-xs text-zinc-400 leading-relaxed"><strong class="text-zinc-300">If time remains.</strong> A student runs the same file. It reads their userid from <code class="font-mono">get_caller_identity</code> and assumes <code class="font-mono">&lt;userid&gt;-glue-role</code>. That role has to exist already. This class does not create it.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-4 border-t border-zinc-800 bg-zinc-900/30" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-400/90">5 · Check understanding</span>
+      <h2 class="text-2xl font-bold text-white mt-1">Trust policy or permission policy?</h2>
+      <p class="text-sm text-zinc-500 mt-2 max-w-3xl">Answer out loud, then open the card.</p>
+
+      <details class="interview-accordion mt-8 max-w-4xl">
+        <summary>
+          <span class="badge-easy">EASY</span>
+          <span>What is the difference between a trust policy and a permission policy on an IAM role?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> The trust policy is the allow-list of who may call <code class="font-mono">sts:AssumeRole</code>. On <code class="font-mono">s3-read-write-role</code> that list is <code class="font-mono">john.doe</code> and <code class="font-mono">ec2.amazonaws.com</code>. A successful call returns temporary credentials and does not touch S3. The permission policy is checked on the later API call. It is why that session may <code class="font-mono">s3:GetObject</code>, <code class="font-mono">s3:PutObject</code>, and <code class="font-mono">s3:DeleteObject</code> on <code class="font-mono">data-bucket</code>.</p>
+          <p class="rounded-lg border border-emerald-900/40 bg-emerald-950/20 p-3"><strong class="text-emerald-300">Interviewer trap:</strong> Saying <code class="font-mono">ec2.amazonaws.com</code> read the bucket. That name is only on the trust allow-list. The S3 call is a later request, sent with the temporary credentials, and the permission policy is what allows it.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 3 · Day 2 · trust policy and the IAM role ·
+  <a href="Day_01_IAM_Foundations_and_Policies.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← IAM Day 1</a>
+  ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 3 index</a>
+  <p class="mt-2 text-zinc-600">The trust policy decides who may assume the role. The STS token is what the session uses. The permission policy decides what that session may do.</p>
+  <p class="mt-2 text-zinc-600">Next: <a href="Day_03_IAM_Simulator_Best_Practices_and_S3_Intro.html" class="text-emerald-400 hover:text-emerald-300">Day 3 — policy simulator, IAM habits, and a retail team's day</a>.</p>
+</footer>
+
+<script>
+(function () {
+  const TRUST = `{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "GlueMayAssumeLater",
+      "Effect": "Allow",
+      "Principal": { "Service": "glue.amazonaws.com" },
+      "Action": "sts:AssumeRole"
+    },
+    {
+      "Sid": "CloudShellUserMayTest",
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::275214305800:user/abhila" },
+      "Action": "sts:AssumeRole"
+    }
+  ]
+}`;
+
+  const PERMISSION = `{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListOwnWorkspacePrefix",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::aws-de-keystone-datasets",
+      "Condition": {
+        "StringLike": { "s3:prefix": ["workspace/abhila", "workspace/abhila/*"] }
+      }
+    },
+    {
+      "Sid": "ReadOwnWorkspaceObjects",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": "arn:aws:s3:::aws-de-keystone-datasets/workspace/abhila/*"
+    }
+  ]
+}`;
+
+  const STS_SAMPLE = `{
+  "Credentials": {
+    "AccessKeyId": "ASIAIOSFODNN7EXAMPLE",
+    "SecretAccessKey": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    "SessionToken": "IQoJb3JpZ2luX2VjEOr//////////EXAMPLE",
+    "Expiration": "2026-12-01T09:15:00Z"
+  },
+  "AssumedRoleUser": {
+    "AssumedRoleId": "AROAIOSFODNN7EXAMPLE:john.doe",
+    "Arn": "arn:aws:sts::111122223333:assumed-role/s3-read-write-role/john.doe"
+  }
+}`;
+
+  const PY_DEMO = `import boto3
+
+REGION = "ap-south-1"
+BUCKET = "aws-de-keystone-datasets"
+sts = boto3.client("sts", region_name=REGION)
+me = sts.get_caller_identity()
+userid = me["Arn"].rsplit("/", 1)[-1]
+prefix = "workspace/%s/" % userid
+role = "arn:aws:iam::%s:role/%s-glue-role" % (me["Account"], userid)
+
+print("1 user:", me["Arn"])
+user_s3 = boto3.client("s3", region_name=REGION)
+page = user_s3.list_objects_v2(Bucket=BUCKET, Prefix=prefix, MaxKeys=3)
+print("   list:", [o["Key"] for o in page.get("Contents", [])])
+
+creds = sts.assume_role(
+    RoleArn=role, RoleSessionName="etl-run", DurationSeconds=900,
+)["Credentials"]
+print("2 key:", creds["AccessKeyId"], "expires", creds["Expiration"])
+
+role_sts = boto3.client(
+    "sts", region_name=REGION,
+    aws_access_key_id=creds["AccessKeyId"],
+    aws_secret_access_key=creds["SecretAccessKey"],
+    aws_session_token=creds["SessionToken"],
+)
+print("3 role:", role_sts.get_caller_identity()["Arn"])
+
+role_s3 = boto3.client(
+    "s3", region_name=REGION,
+    aws_access_key_id=creds["AccessKeyId"],
+    aws_secret_access_key=creds["SecretAccessKey"],
+    aws_session_token=creds["SessionToken"],
+)
+page = role_s3.list_objects_v2(Bucket=BUCKET, Prefix=prefix, MaxKeys=3)
+print("4 list:", [o["Key"] for o in page.get("Contents", [])])`;
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function highlightJson(raw) {
+    const esc = escapeHtml(raw);
+    return esc.replace(/"(?:\\.|[^"\\])*"(?:\s*:)?|\b(?:true|false|null)\b/g, (m) => {
+      if (m === 'true' || m === 'false' || m === 'null') {
+        return '<span class="tok-bool">' + m + '</span>';
+      }
+      const colon = m.match(/\s*:$/);
+      if (colon) {
+        return '<span class="tok-key">' + m.slice(0, m.length - colon[0].length) + '</span>' + colon[0];
+      }
+      return '<span class="tok-str">' + m + '</span>';
+    });
+  }
+
+  function highlightPy(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => {
+        const token = '\u0000' + slots.length + '\u0000';
+        slots.push(html);
+        return token;
+      };
+      let t = line.replace(/"""[\s\S]*"""|'''[\s\S]*'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/\b(?:True|False|None)\b/g, '<span class="tok-bool">$&</span>');
+      t = t.replace(/\b(?:and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield|if)\b/g, '<span class="tok-cmd">$&</span>');
+      slots.forEach((html, i) => {
+        t = t.split('\u0000' + i + '\u0000').join(html);
+      });
+      return t;
+    }).join('\n');
+  }
+
+  function fill(id, raw, lang) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    el.innerHTML = lang === 'json' ? highlightJson(raw) : highlightPy(raw);
+  }
+
+  fill('json-lab-trust', TRUST, 'json');
+  fill('json-lab-permission', PERMISSION, 'json');
+  fill('json-sts', STS_SAMPLE, 'json');
+  fill('py-demo', PY_DEMO, 'py');
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const from = btn.getAttribute('data-copy-from');
+      const el = document.getElementById(from);
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      const flash = (label) => {
+        btn.textContent = label;
+        btn.classList.toggle('is-copied', label === 'Copied!');
+        setTimeout(() => {
+          btn.textContent = 'Copy';
+          btn.classList.remove('is-copied');
+        }, 1400);
+      };
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '0';
+      ta.style.left = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      ta.remove();
+      if (ok) { flash('Copied!'); return; }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash('Copied!')).catch(() => flash('Copy failed'));
+        return;
+      }
+      flash('Copy failed');
+    });
+  });
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) bump(s.id);
+      });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Day 4: Amazon S3 architecture, storage classes, and lifecycle cost management for data engineers.">
+<title>Day 4 — Amazon S3 Architecture, Storage Classes &amp; Lifecycle | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; scroll-padding-top: 7.5rem; }
+  @media (max-width: 720px) { html { scroll-padding-top: 12rem; } }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre {
+    white-space: pre;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    margin: 0;
+    color: #d4d4d8;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+  .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; }
+  .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+  .data-tbl td { font-size: 0.78rem; }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+  details.interview-accordion > summary {
+    padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+    display: flex; align-items: flex-start; gap: 0.75rem;
+  }
+  details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+  details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+  details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+  .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+  .badge-medium { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(69 26 3 / 0.5); color: rgb(251 191 36); border: 1px solid rgb(245 158 11 / 0.4); flex-shrink: 0; }
+  .badge-hard { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(76 5 25 / 0.45); color: rgb(251 113 133); border: 1px solid rgb(244 63 94 / 0.4); flex-shrink: 0; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 3 day list">
+          Week 3 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">4</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../../index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="Day_03_IAM_Simulator_Best_Practices_and_S3_Intro.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Prev: IAM Day 3</a>
+      <a href="#architecture" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">S3 Architecture</a>
+      <a href="#storage-classes" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">Storage Classes</a>
+      <a href="#lifecycle" class="px-2.5 py-1.5 rounded-md text-teal-300/90 hover:text-white hover:bg-teal-500/10 whitespace-nowrap">Lifecycle &amp; Cost</a>
+      <a href="#labs" class="px-2.5 py-1.5 rounded-md text-sky-300/90 hover:text-white hover:bg-sky-500/10 whitespace-nowrap">Hands-On Lab</a>
+      <a href="#interview" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Interview Prep</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(56,189,248,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(45,212,191,0.10),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">Section 6 · Amazon S3 · Day 1</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        Amazon S3 Architecture, Storage Classes &amp; Lifecycle Cost Management
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Week 3 · Day 4 · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        Amazon S3 is the durable storage backbone of a modern AWS data lake.
+        A data engineer designs prefixes so a busy pipeline keeps its throughput, chooses a storage class for the latency the reader can accept, and lets lifecycle rules move or delete objects as they age.
+      </p>
+    </div>
+  </section>
+
+  <section id="architecture" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">1 · S3 architecture</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Introduction to S3 — buckets, objects, and flat prefixes</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Amazon S3 is object storage. You PUT a whole object under a key and GET that object back.
+        There is no disk to format, no capacity to provision, and no in-place edit.
+        Glue crawls it, Athena queries it, Spark and EMR read and write it, and Redshift loads from it.
+        The training bucket is <code class="font-mono text-zinc-200">aws-de-keystone-datasets</code> in <code class="font-mono text-zinc-200">ap-south-1</code>.
+      </p>
+
+      <div class="grid md:grid-cols-3 gap-4 mt-8">
+        <article class="rounded-xl border border-violet-500/40 bg-violet-950/20 px-4 py-4">
+          <p class="text-[11px] font-mono text-violet-300">Object, not a filesystem</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">A successful PUT replaces the whole object. Changing one row means writing a new object. Renaming a “folder” copies every object to a new key and deletes the old keys.</p>
+        </article>
+        <article class="rounded-xl border border-sky-500/40 bg-sky-950/20 px-4 py-4">
+          <p class="text-[11px] font-mono text-sky-300">11 nines, one Region</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">Designed for 99.999999999% durability. Standard storage keeps copies in at least three Availability Zones in the bucket’s Region. Nothing crosses Regions unless you configure it. <code class="font-mono">ap-south-1</code> is Mumbai, three zones.</p>
+        </article>
+        <article class="rounded-xl border border-emerald-500/40 bg-emerald-950/20 px-4 py-4">
+          <p class="text-[11px] font-mono text-emerald-300">You own access and cost</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">AWS runs the service. You choose IAM, the bucket policy, Block Public Access, the storage class, and the lifecycle rule. A public bucket is a configuration you set, not a durability failure.</p>
+        </article>
+      </div>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Three storage models. A data lake lands on the object column.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Model</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">AWS service</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What it feels like</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Use it for</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-semibold text-zinc-100">Block</td>
+              <td class="font-mono text-xs">EBS</td>
+              <td>A raw volume attached to one EC2 instance. Fixed size. Not a shared lake.</td>
+              <td>Boot disks and databases that need low-latency random writes.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">File</td>
+              <td class="font-mono text-xs">EFS</td>
+              <td>A POSIX filesystem mounted by many instances.</td>
+              <td>An application that already expects a shared directory.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Object</td>
+              <td class="font-mono text-xs">S3</td>
+              <td>A flat key to an object, over HTTPS. No in-place edit.</td>
+              <td>Data lakes, backups, raw files, and anything Athena or Spark will scan.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <figure class="mt-8 rounded-2xl border border-violet-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/s3_day04_buckets_objects_prefixes.png" alt="Amazon S3 Architecture: Buckets, Objects and Flat Prefixes" class="w-full h-auto block" width="1024" height="571" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">One bucket, <span class="font-mono">aws-de-keystone-datasets</span>. The key <span class="font-mono">raw/orders/year=2026/month=12/orders_01.parquet</span> is a single string. The prefix is the leading slice <span class="font-mono">raw/orders/year=2026/month=12/</span>. The slash is a delimiter, not a folder.</figcaption>
+      </figure>
+
+      <div class="grid lg:grid-cols-3 gap-4 mt-8">
+        <article class="rounded-xl border border-zinc-800 bg-black/30 p-5">
+          <p class="text-[11px] font-mono text-violet-300">Bucket and the global namespace</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">The bucket name is 3–63 characters, lowercase letters, digits, and hyphens. No uppercase, no underscores, no spaces, and it must not look like an IP address. The name is unique across all AWS accounts. The bucket itself lives in one Region. A successful PUT is immediately visible to the next GET and LIST: strong read-after-write consistency.</p>
+        </article>
+        <article class="rounded-xl border border-zinc-800 bg-black/30 p-5">
+          <p class="text-[11px] font-mono text-sky-300">Flat key, not a folder</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed"><code class="font-mono">raw/orders/year=2026/month=12/orders_01.parquet</code> is one object key. A prefix is any leading slice, such as <code class="font-mono">raw/orders/</code>. The console draws folders from the delimiter. Throughput is counted per prefix: 3,500 PUT, COPY, POST, and DELETE requests per second, and 5,500 GET and HEAD requests per second. Hive-style <code class="font-mono">year=</code> and <code class="font-mono">month=</code> let Athena and Spark skip prefixes. A prefix per <code class="font-mono">user_id</code> creates millions of tiny partitions.</p>
+        </article>
+        <article class="rounded-xl border border-zinc-800 bg-black/30 p-5">
+          <p class="text-[11px] font-mono text-emerald-300">Object anatomy</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">The key is at most 1,024 bytes. The value is 0 bytes to 5 TB. One PUT stops at 5 GB. Multipart upload is required above 5 GB and recommended above 100 MB. With versioning on, each write gets a version ID. System metadata includes Content-Type, ETag, and Last-Modified. Your own tags use the <code class="font-mono">x-amz-meta-</code> prefix. Durability is 11 nines across at least three Availability Zones.</p>
+        </article>
+      </div>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Two names for the same object. Tools want the URI. IAM wants the ARN. An S3 ARN has an empty region and an empty account id, because the bucket name is already global.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Form</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Example</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Who uses it</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-semibold text-zinc-100">S3 URI</td>
+              <td class="font-mono text-xs">s3://aws-de-keystone-datasets/raw/orders/year=2026/month=12/orders_01.parquet</td>
+              <td>Spark, Athena, the AWS CLI <span class="font-mono">s3 cp</span> and <span class="font-mono">s3 ls</span>.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">ARN</td>
+              <td class="font-mono text-xs">arn:aws:s3:::aws-de-keystone-datasets/raw/orders/year=2026/month=12/orders_01.parquet</td>
+              <td>IAM policies and the policy simulator. The bucket ARN has no key: <span class="font-mono">arn:aws:s3:::aws-de-keystone-datasets</span>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700 max-w-4xl">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">If you already know Azure, the S3 names map like this.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Idea</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Azure</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">AWS</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Object store</td>
+              <td>Blob Storage container</td>
+              <td>S3 bucket</td>
+            </tr>
+            <tr>
+              <td>Cool and archive tiers</td>
+              <td>Cool, Cold, Archive</td>
+              <td>Standard-IA and the Glacier classes</td>
+            </tr>
+            <tr>
+              <td>Automatic tiering</td>
+              <td>Lifecycle management</td>
+              <td>Intelligent-Tiering, plus lifecycle rules</td>
+            </tr>
+            <tr>
+              <td>SQL on files</td>
+              <td>Synapse serverless</td>
+              <td>Athena</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="storage-classes" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">2 · Storage classes</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">S3 storage classes — Standard, IA, Intelligent-Tiering, and Glacier</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Every object has a storage class. Hot classes return bytes in milliseconds and cost more per GB.
+        Colder classes store the same 11 nines for less and make you wait, or pay, to read.
+        The price labels on the slide are relative illustrations. Confirm <code class="font-mono text-zinc-200">ap-south-1</code> on the S3 pricing page before you quote a percentage.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-amber-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/s3_day04_storage_classes_spectrum.png" alt="Amazon S3 Storage Classes: Cost vs Retrieval Latency" class="w-full h-auto block" width="1024" height="571" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">Left is frequent access. Right is long-term archive. One Zone-IA is the single-AZ class this strip leaves out. It is in the table below, for data you can recreate.</figcaption>
+      </figure>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Durability is 11 nines for every class. Availability, the minimum bill, and the wait to read are what change. A 128 KB minimum means a 10 KB object is billed as 128 KB.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Class</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Durability</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Availability</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Minimum storage duration</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Minimum billable object size</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Retrieval time</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Data engineering use</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-semibold text-zinc-100">S3 Standard</td>
+              <td>11 nines, ≥ 3 AZs</td>
+              <td>99.99%</td>
+              <td>None</td>
+              <td>None. You pay for the bytes stored.</td>
+              <td>Milliseconds</td>
+              <td>Active Parquet and the prefixes Athena or Spark hit every day.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">S3 Intelligent-Tiering</td>
+              <td>11 nines, ≥ 3 AZs</td>
+              <td>99.9%</td>
+              <td>None</td>
+              <td>None. Objects under 128 KB stay in the Frequent tier and are not monitored.</td>
+              <td>Milliseconds on the default tiers. Archive Access and Deep Archive Access are opt-in and slower.</td>
+              <td>Curated data whose query pattern you cannot predict. A small monitoring fee per object. No retrieval fee when S3 moves an object between its automatic tiers.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">S3 Standard-IA</td>
+              <td>11 nines, ≥ 3 AZs</td>
+              <td>99.9%</td>
+              <td>30 days</td>
+              <td>128 KB</td>
+              <td>Milliseconds, plus a per-GB retrieval fee</td>
+              <td>Raw logs and monthly snapshots read less than once a month, still needed at once.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">S3 One Zone-IA</td>
+              <td>11 nines inside one AZ. That zone failing loses the objects.</td>
+              <td>99.5%</td>
+              <td>30 days</td>
+              <td>128 KB</td>
+              <td>Milliseconds, plus a per-GB retrieval fee</td>
+              <td>Data you can rebuild, such as a second copy of a processed dataset.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Glacier Instant Retrieval</td>
+              <td>11 nines, ≥ 3 AZs</td>
+              <td>99.9%</td>
+              <td>90 days</td>
+              <td>128 KB</td>
+              <td>Milliseconds, plus a per-GB retrieval fee</td>
+              <td>Quarterly audits and archives that still have to open immediately.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Glacier Flexible Retrieval</td>
+              <td>11 nines, ≥ 3 AZs</td>
+              <td>99.99%</td>
+              <td>90 days</td>
+              <td>128 KB</td>
+              <td>Expedited 1–5 minutes, Standard 3–5 hours, Bulk 5–12 hours</td>
+              <td>Backups and disaster-recovery copies you can wait to restore.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Glacier Deep Archive</td>
+              <td>11 nines, ≥ 3 AZs</td>
+              <td>99.99%</td>
+              <td>180 days</td>
+              <td>128 KB</td>
+              <td>Standard within 12 hours, Bulk within 48 hours</td>
+              <td>Seven-year regulatory retention you almost never read.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-4 text-xs text-zinc-500 max-w-3xl leading-relaxed">Deleting or overwriting an object before its minimum storage duration still bills the remaining days. Intelligent-Tiering’s archive tiers are off until you opt in. Millions of tiny objects make the monitoring fee, and any later transition fee, larger than the storage you saved.</p>
+    </div>
+  </section>
+
+  <section id="lifecycle" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-teal-300/90">3 · Lifecycle and cost</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">S3 lifecycle policies and cost management</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        A lifecycle rule targets a prefix or a tag. After a number of days it either transitions the object to a colder class or expires it.
+        A transition keeps the key and changes the class. An expiration deletes the current object. When versioning is on, expiring the current object writes a delete marker, and <code class="font-mono text-zinc-200">NoncurrentVersionExpiration</code> is the action that removes old versions.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-teal-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/s3_day04_lifecycle_cost_management.png" alt="Automated Cost Management: S3 Lifecycle Rules" class="w-full h-auto block" width="1024" height="571" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">The slide uses prefix <span class="font-mono">raw/clickstream/</span>. On the training bucket the same shape is <span class="font-mono">workspace/&lt;userid&gt;/raw/</span>. Day 30 and day 90 are transitions. Day 365 is an expiration. Abort incomplete multipart uploads after 7 days so abandoned parts stop billing.</figcaption>
+      </figure>
+
+      <div class="grid md:grid-cols-2 gap-4 mt-8">
+        <article class="rounded-xl border border-amber-500/40 bg-amber-950/20 px-4 py-4">
+          <p class="text-[11px] font-mono text-amber-300">Transition action</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">The object stays at the same key and moves down a cooler class. Standard to Standard-IA is not allowed before day 30. Glacier Flexible Retrieval on the slide is the API name <code class="font-mono">GLACIER</code>. Each transition is a request you pay for, so a rule over billions of tiny keys can cost more than the storage it saves.</p>
+        </article>
+        <article class="rounded-xl border border-rose-500/40 bg-rose-950/20 px-4 py-4">
+          <p class="text-[11px] font-mono text-rose-300">Expiration action</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">The object is deleted on the day you set. Use it for scratch prefixes and for raw data whose retention is over. A compliance copy that must live seven years gets a much later expiration, or a transition to Deep Archive, instead of day 365.</p>
+        </article>
+      </div>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Three habits that change an S3 bill on a data lake.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Habit</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What you configure</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Why it matters</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-semibold text-zinc-100">Unpredictable curated data</td>
+              <td>Put the dataset in S3 Intelligent-Tiering when you cannot say which prefixes analysts will open.</td>
+              <td>S3 moves each object between frequent and infrequent tiers from its own access. You do not write a transition day you will guess wrong.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Failed multipart uploads</td>
+              <td><span class="font-mono">AbortIncompleteMultipartUpload</span> after 7 days.</td>
+              <td>A Spark or Python upload that dies mid-way leaves parts in the bucket. Those parts are not visible in a normal list, and they still bill.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Tiny files before a cold tier</td>
+              <td>Compact to larger Parquet objects before a transition to Standard-IA or any Glacier class.</td>
+              <td>Those classes bill at least 128 KB per object. A 10 KB file is billed as 128 KB, and you also pay a transition request per object.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mt-8 max-w-4xl">
+        <p class="text-[11px] font-mono text-teal-300">Lifecycle rule · prefix workspace/&lt;userid&gt;/raw/</p>
+        <p class="text-xs text-zinc-500 mt-1 mb-3">Replace <span class="font-mono">&lt;userid&gt;</span>. Day 30 moves to Standard-IA. Day 90 moves to Glacier Flexible Retrieval. Day 365 deletes. Incomplete multipart uploads abort after 7 days.</p>
+        <div class="code-block rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-lifecycle">Copy</button>
+          <pre id="json-lifecycle"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-4 border-b border-zinc-800 bg-gradient-to-b from-sky-950/20 to-transparent" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-sky-300/90">4 · Hands-on</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Guided hands-on lab</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        CloudShell, region <code class="font-mono text-zinc-200">ap-south-1</code>, bucket <code class="font-mono text-zinc-200">aws-de-keystone-datasets</code>.
+        Your prefix is <code class="font-mono text-zinc-200">workspace/&lt;userid&gt;/</code>. Write one nested key, read its metadata, then store a second object as Standard-IA.
+      </p>
+
+      <article class="mt-8 rounded-xl border border-zinc-800 bg-black/30 p-5">
+        <p class="text-[11px] font-mono text-sky-300">Step 1 · Flat prefixes and object metadata</p>
+        <h3 class="text-lg font-semibold text-white mt-1">One key with slashes, then head-object</h3>
+        <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">
+          There is no <code class="font-mono">mkdir</code>. <code class="font-mono">aws s3 cp</code> writes one object whose key contains slashes.
+          <code class="font-mono">aws s3 ls --recursive</code> prints that key. The console draws <code class="font-mono">raw/</code> and <code class="font-mono">2026/</code> from the same string.
+          <code class="font-mono">head-object</code> returns ETag, ContentLength, and StorageClass. A new object with no <code class="font-mono">--storage-class</code> is <code class="font-mono">STANDARD</code>.
+        </p>
+        <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-lab-meta">Copy</button>
+          <pre id="cli-lab-meta"></pre>
+        </div>
+      </article>
+
+      <article class="mt-6 rounded-xl border border-zinc-800 bg-black/30 p-5">
+        <p class="text-[11px] font-mono text-teal-300">Step 2 · Storage class and the lifecycle wizard</p>
+        <h3 class="text-lg font-semibold text-white mt-1">STANDARD_IA on your prefix only</h3>
+        <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">
+          The copy below stores <code class="font-mono">archive/sample.csv</code> directly in Standard-IA. Run <code class="font-mono">head-object</code> again and read <code class="font-mono">StorageClass</code>.
+          Then open the console wizard and stop before you touch a rule you do not own.
+        </p>
+        <ol class="mt-4 space-y-3 text-sm text-zinc-300 list-decimal pl-5 max-w-3xl leading-relaxed">
+          <li>S3 → bucket <code class="font-mono">aws-de-keystone-datasets</code> → <strong class="text-zinc-100">Management</strong> → <strong class="text-zinc-100">Create lifecycle rule</strong>.</li>
+          <li>Name the rule with your userid. Choose <strong class="text-zinc-100">Limit the scope using filters</strong>. Prefix: <code class="font-mono">workspace/&lt;userid&gt;/raw/</code>.</li>
+          <li>Do not choose “Apply to all objects in the bucket”. Do not edit or delete a rule whose name is not yours. A shared bucket rule without a prefix expires other people’s objects.</li>
+          <li>Add a transition to Standard-IA at 30 days, a transition to Glacier Flexible Retrieval at 90 days, an expiration at 365 days, and abort incomplete multipart uploads after 7 days. Compare the form with <code class="font-mono">lifecycle.json</code> above.</li>
+          <li>On this shared bucket, cancel the wizard unless your instructor has told you to save. The filter in the form is the thing to get right.</li>
+        </ol>
+        <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-lab-ia">Copy</button>
+          <pre id="cli-lab-ia"></pre>
+        </div>
+        <p class="mt-4 text-sm text-zinc-300 rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-4 py-3"><strong class="text-emerald-300">Done when:</strong> the recursive list shows <code class="font-mono">workspace/&lt;userid&gt;/raw/2026/sample.csv</code>, head-object on that key prints a ContentLength and <code class="font-mono">STANDARD</code>, and head-object on <code class="font-mono">archive/sample.csv</code> prints <code class="font-mono">STANDARD_IA</code>.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-4 border-t border-zinc-800 bg-zinc-900/30" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-400/90">5 · Interview prep</span>
+      <h2 class="text-2xl font-bold text-white mt-1">Daily interview prep</h2>
+      <p class="text-sm text-zinc-500 mt-2 max-w-3xl">Answer out loud, then open the card for the model answer, a snippet, and the trap.</p>
+
+      <details class="interview-accordion mt-8 max-w-4xl">
+        <summary>
+          <span class="badge-easy">EASY</span>
+          <span>Does Amazon S3 actually have folders like a traditional filesystem, and what happens if you delete every object inside a “folder” in S3?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> S3 is a flat key-value store. <code class="font-mono">raw/orders/year=2026/month=12/orders_01.parquet</code> is one key string. The slash is a delimiter the console uses to draw a prefix. There is no folder object. Delete the last object that shares that prefix and the visual folder disappears. Nothing empty is left behind.</p>
+          <p><strong class="text-zinc-300">CLI snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-easy">Copy</button>
+            <pre id="cli-easy"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Saying yes, or expecting an empty folder to stay. S3 is a flat key-value store. The slash is part of the object key. Once the last object sharing a prefix is deleted, the visual folder disappears.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-medium">MEDIUM</span>
+          <span>Your data lake ingests 500 GB a day of raw clickstream data. For the first 14 days, analysts query it heavily in Athena. After 30 days it is rarely touched. After 1 year it must be deleted. Which S3 features and storage classes should you combine?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> Land the prefix in S3 Standard so the first two weeks of Athena queries stay cheap to read. Attach a lifecycle rule to that prefix: transition to S3 Standard-IA at 30 days, and expire the objects at 365 days. If the access pattern is uneven across prefixes, Intelligent-Tiering is the alternative to a fixed day-30 transition. Abort incomplete multipart uploads on the same rule.</p>
+          <p><strong class="text-zinc-300">JSON snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-medium">Copy</button>
+            <pre id="json-medium"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Leaving everything in S3 Standard. Put a lifecycle policy on the prefix: Standard-IA, or Intelligent-Tiering, at 30 days, and an expiration at 365 days.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-hard">HARD</span>
+          <span>Your team transitioned 50 million small JSON log files, 10 KB each, from S3 Standard to S3 Standard-IA to save money, and the monthly bill went up. Why, and how do you fix it?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> Standard-IA bills a minimum of 128 KB per object. Each 10 KB file is charged as 128 KB, about 12.8 times the bytes you stored, and each transition is its own request fee. Fifty million transitions make that fee visible. Compact the logs into Parquet objects of 128 MB to 512 MB while they are still in Standard, then transition those fewer, larger objects.</p>
+          <p><strong class="text-zinc-300">CLI snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-hard">Copy</button>
+            <pre id="cli-hard"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Missing the 128 KB minimum billable size. A 10 KB object is billed as 128 KB, and you pay a transition request per file. Compact first, then change the storage class.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 3 · Day 4 · S3 architecture, storage classes, and lifecycle ·
+  <a href="Day_03_IAM_Simulator_Best_Practices_and_S3_Intro.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← IAM Day 3</a>
+  ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 3 index</a>
+  <p class="mt-2 text-zinc-600">A prefix is a string, not a folder. Match the storage class to how often the prefix is read. Let a lifecycle rule do the move and the delete.</p>
+</footer>
+
+<script>
+(function () {
+  const JSON_LIFECYCLE = `{
+  "Rules": [
+    {
+      "ID": "workspace-raw-tier-<userid>",
+      "Filter": { "Prefix": "workspace/<userid>/raw/" },
+      "Status": "Enabled",
+      "Transitions": [
+        { "Days": 30, "StorageClass": "STANDARD_IA" },
+        { "Days": 90, "StorageClass": "GLACIER" }
+      ],
+      "Expiration": { "Days": 365 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
+    }
+  ]
+}`;
+
+  const JSON_MEDIUM = `{
+  "Rules": [
+    {
+      "ID": "clickstream-age-out",
+      "Filter": { "Prefix": "raw/clickstream/" },
+      "Status": "Enabled",
+      "Transitions": [
+        { "Days": 30, "StorageClass": "STANDARD_IA" }
+      ],
+      "Expiration": { "Days": 365 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
+    }
+  ]
+}`;
+
+  const CLI_LAB_META = `printf 'order_id,amount\\n1,10\\n' > sample.csv
+
+aws s3 cp sample.csv "s3://aws-de-keystone-datasets/workspace/<userid>/raw/2026/sample.csv" --region ap-south-1
+
+aws s3 ls "s3://aws-de-keystone-datasets/workspace/<userid>/" --recursive --region ap-south-1
+
+aws s3api head-object \\
+  --bucket aws-de-keystone-datasets \\
+  --key "workspace/<userid>/raw/2026/sample.csv" \\
+  --region ap-south-1`;
+
+  const CLI_LAB_IA = `aws s3 cp sample.csv "s3://aws-de-keystone-datasets/workspace/<userid>/archive/sample.csv" \\
+  --storage-class STANDARD_IA \\
+  --region ap-south-1
+
+aws s3api head-object \\
+  --bucket aws-de-keystone-datasets \\
+  --key "workspace/<userid>/archive/sample.csv" \\
+  --query "{StorageClass:StorageClass,ETag:ETag,ContentLength:ContentLength}" \\
+  --region ap-south-1`;
+
+  const CLI_EASY = `aws s3api list-objects-v2 \\
+  --bucket aws-de-keystone-datasets \\
+  --prefix "workspace/<userid>/raw/2026/" \\
+  --query "Contents[].Key" \\
+  --region ap-south-1`;
+
+  const CLI_HARD = `# 50 million x 10 KB stored, billed as 50 million x 128 KB in Standard-IA.
+# Compact to Parquet objects of 128 MB-512 MB while the data is still STANDARD,
+# then transition those objects.
+aws s3api list-objects-v2 \\
+  --bucket aws-de-keystone-datasets \\
+  --prefix "raw/logs/" \\
+  --query "length(Contents[])" \\
+  --region ap-south-1`;
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function highlightJson(raw) {
+    const esc = escapeHtml(raw);
+    return esc.replace(/"(?:\\.|[^"\\])*"(?:\s*:)?|\b(?:true|false|null)\b/g, (m) => {
+      if (m === 'true' || m === 'false' || m === 'null') return '<span class="tok-bool">' + m + '</span>';
+      const colon = m.match(/\s*:$/);
+      if (colon) return '<span class="tok-key">' + m.slice(0, m.length - colon[0].length) + '</span>' + colon[0];
+      return '<span class="tok-str">' + m + '</span>';
+    });
+  }
+
+  function highlightCli(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/(^|\s)(--[\w-]+)/g, '$1<span class="tok-flag">$2</span>');
+      t = t.replace(/^aws\b/, '<span class="tok-cmd">aws</span>');
+      slots.forEach((html, i) => { t = t.split('\u0000' + i + '\u0000').join(html); });
+      return t;
+    }).join('\n');
+  }
+
+  function fill(id, raw, lang) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    el.innerHTML = lang === 'json' ? highlightJson(raw) : highlightCli(raw);
+  }
+
+  fill('json-lifecycle', JSON_LIFECYCLE, 'json');
+  fill('json-medium', JSON_MEDIUM, 'json');
+  fill('cli-lab-meta', CLI_LAB_META, 'cli');
+  fill('cli-lab-ia', CLI_LAB_IA, 'cli');
+  fill('cli-easy', CLI_EASY, 'cli');
+  fill('cli-hard', CLI_HARD, 'cli');
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = document.getElementById(btn.getAttribute('data-copy-from'));
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      const flash = (label) => {
+        btn.textContent = label;
+        btn.classList.toggle('is-copied', label === 'Copied!');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1400);
+      };
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '0';
+      ta.style.top = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      ta.remove();
+      if (ok) { flash('Copied!'); return; }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash('Copied!')).catch(() => flash('Copy failed'));
+        return;
+      }
+      flash('Copy failed');
+    });
+  });
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) bump(s.id); });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>

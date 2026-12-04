@@ -15,6 +15,7 @@ Published from branch **`main`**, site root. Open:
 | **Course home (all weeks)** | [index.html](index.html) |
 | Week 1 index | [weeks/week-01/index.html](weeks/week-01/index.html) |
 | Week 2 index | [weeks/week-02/index.html](weeks/week-02/index.html) |
+| Week 3 index | [weeks/week-03/index.html](weeks/week-03/index.html) |
 
 Each week index links to day pages; each day page links back to its week index and **Course home** (`../../index.html` from a day file).
 
@@ -39,6 +40,15 @@ Five-day mini-project: clean orders locally (Days 1–3), logging & error handli
 |-----|--------|
 | 1 | [Python setup, syntax & data structures](weeks/week-02/Day_01_Python_Setup_and_Structures.html) |
 
+### Week 3 — IAM for data engineers, then Amazon S3
+
+| Day | Lesson |
+|-----|--------|
+| 1 | [IAM foundations, JSON policies, and least privilege](weeks/week-03/Day_01_IAM_Foundations_and_Policies.html) |
+| 2 | [Trust policy and the IAM role](weeks/week-03/Day_02_IAM_Roles_and_Service_Execution.html) |
+| 3 | [Policy simulator, IAM habits, and a retail day](weeks/week-03/Day_03_IAM_Simulator_Best_Practices_and_S3_Intro.html) |
+| 4 | [S3 architecture, storage classes, and lifecycle](weeks/week-03/Day_04_S3_Architecture_Storage_Classes_and_Lifecycle.html) |
+
 ### Companion code repo (Week 2 labs)
 
 Runnable stdlib Python scripts for Pipeline Day 1 and smoke checks:
@@ -60,6 +70,13 @@ weeks/
     index.html                  # Week 2 day list (+ link to course home)
     Day_01_Python_Setup_and_Structures.html
     assets/                     # Day 1 diagrams
+  week-03/
+    index.html                  # Week 3 day list (+ link to course home)
+    Day_01_IAM_Foundations_and_Policies.html
+    Day_02_IAM_Roles_and_Service_Execution.html
+    Day_03_IAM_Simulator_Best_Practices_and_S3_Intro.html
+    Day_04_S3_Architecture_Storage_Classes_and_Lifecycle.html
+    assets/                     # IAM and S3 diagrams
 ```
 
 ## Local preview
