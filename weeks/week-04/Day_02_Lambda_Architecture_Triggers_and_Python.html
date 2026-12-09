@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Week 4 Day 2: AWS Lambda execution lifecycle, cold starts and limits, data engineering triggers, clean Python handlers, and an S3 event inspector lab.">
+<title>Day 2 — AWS Lambda Architecture, Triggers &amp; Python Handlers | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; scroll-padding-top: 7.5rem; }
+  @media (max-width: 720px) { html { scroll-padding-top: 12rem; } }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre, pre.plain-out {
+    white-space: pre;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    margin: 0;
+    color: #d4d4d8;
+    font-variant-ligatures: none;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  .var { color: #fde68a; background: rgba(251, 191, 36, 0.16); border-radius: 3px; padding: 0 0.12rem; }
+  .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+  .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; }
+  .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+  .data-tbl td { font-size: 0.78rem; }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+  details.interview-accordion > summary {
+    padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+    display: flex; align-items: flex-start; gap: 0.75rem;
+  }
+  details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+  details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+  details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+  .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+  .badge-medium { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(69 26 3 / 0.5); color: rgb(251 191 36); border: 1px solid rgb(245 158 11 / 0.4); flex-shrink: 0; }
+  .badge-hard { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(76 5 25 / 0.45); color: rgb(251 113 133); border: 1px solid rgb(244 63 94 / 0.4); flex-shrink: 0; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 4 day list">
+          Week 4 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">2</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../../index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="Day_01_SQS_Architecture_and_S3_Buffer.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Prev: SQS Day 1</a>
+      <a href="../week-03/Day_06_S3_Boto3_End_to_End_Pipeline.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">S3 Capstone</a>
+      <a href="#lifecycle" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">Lifecycle &amp; Limits</a>
+      <a href="#triggers" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">Lambda Triggers</a>
+      <a href="#python-handler" class="px-2.5 py-1.5 rounded-md text-teal-300/90 hover:text-white hover:bg-teal-500/10 whitespace-nowrap">Python Handler</a>
+      <a href="#labs" class="px-2.5 py-1.5 rounded-md text-sky-300/90 hover:text-white hover:bg-sky-500/10 whitespace-nowrap">Hands-On Lab</a>
+      <a href="#interview" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Interview Prep</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(251,146,60,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(52,211,153,0.08),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">Serverless Compute · AWS Lambda · Day 1 (25m Lecture + 20m Hands-On)</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        AWS Lambda Architecture, Data Engineering Triggers &amp; Python Handlers
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Week 4 · Day 2 · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        Lambda runs your Python when something happens: a file lands, a schedule fires, a queue fills. You do not start a server, and you pay only for the time your code runs. For a data engineer it is the glue between storage and the heavy engines, not a replacement for them.
+      </p>
+
+      <div class="mt-10 grid gap-4 md:grid-cols-2">
+        <article class="rounded-2xl border border-orange-500/35 bg-orange-950/15 p-6">
+          <p class="text-xs uppercase tracking-wide text-orange-300/90">Reach for Lambda</p>
+          <ul class="mt-3 space-y-2 text-sm text-zinc-300">
+            <li><strong class="text-white">Event-driven ingestion:</strong> a file lands in <span class="font-mono text-xs">raw/</span>, validate its name and schema, tag it, or move it.</li>
+            <li><strong class="text-white">Lightweight transformations:</strong> JSON to Parquet for files of a few hundred MB that finish well inside 15 minutes.</li>
+            <li><strong class="text-white">Pipeline orchestration:</strong> start a Glue job, kick off a Step Functions run, refresh an Athena partition, send an alert.</li>
+          </ul>
+        </article>
+        <article class="rounded-2xl border border-sky-500/35 bg-sky-950/15 p-6">
+          <p class="text-xs uppercase tracking-wide text-sky-300/90">Reach for AWS Glue or EMR</p>
+          <ul class="mt-3 space-y-2 text-sm text-zinc-300">
+            <li><strong class="text-white">Heavy Spark work:</strong> joins and shuffles across many GB or TB that need a cluster's memory and disks.</li>
+            <li><strong class="text-white">Long jobs:</strong> anything that can run longer than 15 minutes. Lambda stops the code at the timeout, with no partial result.</li>
+            <li><strong class="text-white">Large in-memory state:</strong> datasets that do not fit in 10 GB of memory and 10 GB of <span class="font-mono text-xs">/tmp</span>.</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="lifecycle" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">1 · Lifecycle &amp; limits</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Serverless execution lifecycle, cold starts &amp; hardware limits</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Lambda runs each function inside an <strong class="text-zinc-200">execution environment</strong>: a small Firecracker microVM with your runtime, your code, and your layers. AWS creates one when no warm environment is free, keeps it around for a while after the call, and reuses it for the next event. Whether an environment already exists decides whether you pay for a cold start.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-violet-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/lambda_day01_lifecycle_cold_warm.png" alt="AWS Lambda Execution Lifecycle: Cold Start vs Warm Invoke" class="w-full h-auto block" width="1024" height="576" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">A cold start downloads the code, starts the microVM and runtime, and runs your module-level code before the handler. A warm invoke skips straight to <span class="font-mono">lambda_handler</span> and reuses the clients, memory, and <span class="font-mono">/tmp</span> from last time. One correction to the tile on the right: since 1 August 2025 AWS bills the Init phase for on-demand functions too. It is still capped at 10 seconds.</figcaption>
+      </figure>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-2">
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Init phase: outside <code class="font-mono text-sm">lambda_handler</code></h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Imports, <code class="font-mono text-zinc-200">boto3.client("s3")</code>, config reads, and database connections at module level run once per environment, during the cold start. Every warm invoke that follows reuses them.</p>
+        </div>
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Invoke phase: inside <code class="font-mono text-sm">lambda_handler</code></h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">The handler body runs on every event. Keep it to per-event work: read the key, process the file, write the output. A client created here pays a new TCP and TLS handshake on every call.</p>
+        </div>
+      </div>
+
+      <div class="mt-6 code-block rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-init">Copy</button>
+        <pre id="py-init"></pre>
+      </div>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">The hardware limits a data engineer designs around.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Limit</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Value</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What it means for a pipeline</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-semibold text-zinc-100">Memory</td>
+              <td>128 MB – 10,240 MB</td>
+              <td>The only hardware dial. CPU and network bandwidth scale in a straight line with it.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">vCPU</td>
+              <td>1,769 MB = 1 full vCPU; up to 6 vCPUs at 10,240 MB</td>
+              <td>A CPU-bound Python step speeds up when you raise memory, even if it does not need the RAM. Above one vCPU, only threaded libraries such as pyarrow use the extra cores.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Ephemeral <span class="font-mono">/tmp</span></td>
+              <td>512 MB default, up to 10,240 MB</td>
+              <td>Scratch space for a download or a sort. It survives warm invokes, so clear what you write or a later call may see an old file.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Timeout</td>
+              <td>3 s default, 900 s (15 minutes) hard maximum</td>
+              <td>The function is stopped mid-run at the limit. Jobs that can grow past it belong in Glue, EMR, or ECS.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Init phase</td>
+              <td>Up to 10 seconds</td>
+              <td>Heavy imports such as pandas make every cold start slower. Import only what the function uses.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="triggers" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">2 · Triggers</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Lambda triggers &amp; invocation models: S3, EventBridge, SQS, Kinesis</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        There are two ways an event reaches your function. In an <strong class="text-zinc-200">asynchronous push</strong>, the source service hands the event to Lambda and walks away. Lambda queues it internally and retries on failure. With an <strong class="text-zinc-200">event source mapping</strong>, Lambda runs a poller that reads from a queue or a stream, builds a batch, and calls your function with it. Which model you are on decides how retries and batches behave.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-amber-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/lambda_day01_triggers_invocation_models.png" alt="Data Engineering Lambda Triggers and Invocation Models" class="w-full h-auto block" width="1024" height="576" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">S3 and EventBridge push events asynchronously. SQS and Kinesis are read by an event source mapping that Lambda runs for you. One correction to the footer: an asynchronous invoke is not retried immediately. By default Lambda retries twice, about one minute and then two minutes later, and then sends the event to an on-failure destination or DLQ if you configured one.</figcaption>
+      </figure>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Four triggers a data engineer uses every week.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Trigger</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Invocation model</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Batching behavior</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Typical DE workload</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-semibold text-zinc-100">Amazon S3</td>
+              <td>Async push</td>
+              <td>No batching. Usually one object per event in <code class="font-mono">Records</code>. Two retries on error.</td>
+              <td>A file lands in <span class="font-mono">raw/</span>: validate, convert, or start the next job.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Amazon EventBridge</td>
+              <td>Async push</td>
+              <td>No batching. One event or one schedule tick per invocation.</td>
+              <td>Hourly or nightly runs with <span class="font-mono">rate(1 hour)</span> or cron, and routing events by pattern.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Amazon SQS</td>
+              <td>Event source mapping (poller)</td>
+              <td>Batch of 10 by default, up to 10,000 with a batch window. Successful batches are deleted. Failed messages return to the queue, then go to the DLQ.</td>
+              <td>Decoupled, rate-limited processing of S3 events or work items (Day 1).</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Kinesis Data Streams</td>
+              <td>Event source mapping (poller)</td>
+              <td>Ordered batches per shard, up to 10,000 records. A failing batch blocks its shard until it succeeds or expires, unless you set bisect, max retries, or an on-failure destination.</td>
+              <td>Near-real-time clickstream, IoT, or CDC records that must keep their order.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="python-handler" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-teal-300/90">3 · Python handler</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Writing clean Python Lambda handlers</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Lambda calls one function, <code class="font-mono text-zinc-200">lambda_handler(event, context)</code>, set as <code class="font-mono text-zinc-200">lambda_function.lambda_handler</code> in the console. It always gets two arguments.
+      </p>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-2">
+        <div class="rounded-xl border border-teal-500/35 bg-teal-950/15 p-5">
+          <h3 class="font-semibold text-white"><code class="font-mono">event</code>: the payload</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">A plain Python <code class="font-mono">dict</code> built from the trigger's JSON. Its shape depends on the source. An S3 event has <code class="font-mono">event["Records"][i]["s3"]["object"]["key"]</code>. An SQS batch has <code class="font-mono">record["body"]</code>. Treat it as untrusted input and use <code class="font-mono">.get()</code> where a field may be missing.</p>
+        </div>
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white"><code class="font-mono">context</code>: runtime metadata</h3>
+          <ul class="text-sm text-zinc-400 mt-2 space-y-1.5 leading-relaxed">
+            <li><code class="font-mono text-zinc-200">context.aws_request_id</code>: unique id of this invocation. Put it in every log line.</li>
+            <li><code class="font-mono text-zinc-200">context.get_remaining_time_in_millis()</code>: time left before the timeout. Check it before starting another file.</li>
+            <li><code class="font-mono text-zinc-200">context.function_name</code>, <code class="font-mono text-zinc-200">context.memory_limit_in_mb</code>, <code class="font-mono text-zinc-200">context.log_group_name</code>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="mt-8 text-sm text-zinc-300 rounded-lg border border-rose-500/30 bg-rose-950/20 px-4 py-3 max-w-4xl"><strong class="text-rose-300">The real-world gotcha:</strong> S3 URL-encodes the object key in the event. A space arrives as <code class="font-mono">+</code> and <code class="font-mono">=</code> arrives as <code class="font-mono">%3D</code>, so a Hive-style key like <code class="font-mono">dt=2026-12-09/order 1001.json</code> shows up as <code class="font-mono">dt%3D2026-12-09/order+1001.json</code>. Decode it with <code class="font-mono">urllib.parse.unquote_plus()</code> before you call S3.</p>
+
+      <p class="text-zinc-400 mt-6 max-w-3xl text-sm leading-relaxed">A production-style handler: the client is created once at module level, the key is decoded, each record is logged as one JSON line, and the function returns a small status dict. The lab uses this exact code.</p>
+      <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-handler">Copy</button>
+        <pre id="py-handler"></pre>
+      </div>
+
+      <div class="mt-6 grid gap-4 md:grid-cols-3 text-sm">
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-4"><p class="font-semibold text-white">Structured logs</p><p class="text-xs text-zinc-400 mt-1">One JSON object per line lets CloudWatch Logs Insights filter by <code class="font-mono">key</code> or <code class="font-mono">request_id</code> without regex.</p></div>
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-4"><p class="font-semibold text-white">Raise, do not swallow</p><p class="text-xs text-zinc-400 mt-1">If <code class="font-mono">head_object</code> fails, let the error propagate. Lambda marks the call failed, retries it, and the failure shows in metrics.</p></div>
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-4"><p class="font-semibold text-white">Small return value</p><p class="text-xs text-zinc-400 mt-1">For S3 triggers nobody reads the return. Keep it small so tests and Step Functions can still assert on it.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-sky-300/90">4 · Hands-on lab</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Guided hands-on lab (20 minutes): an S3 event inspector</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        You build <code class="font-mono text-zinc-200">keystone-s3-event-inspector-&lt;userid&gt;</code>, trigger it with a JSON order file in your own raw prefix, and read its structured log line in CloudWatch. Replace every gold <span class="var font-mono">&lt;userid&gt;</span> with your user id. Region: <span class="font-mono">ap-south-1</span>.
+      </p>
+
+      <div class="mt-6 grid gap-4 md:grid-cols-2">
+        <div class="rounded-xl border border-rose-500/40 bg-rose-950/25 px-4 py-3 text-sm text-zinc-200">
+          <strong class="text-rose-300">Shared bucket rule:</strong> your trigger must use your own prefix, <code class="font-mono">workspace/&lt;userid&gt;/raw/</code>, and the suffix <code class="font-mono">.json</code>. S3 rejects two rules whose prefixes overlap, and a rule on a bare prefix such as <code class="font-mono">workspace/</code> would fire your function for every classmate's upload. Add the trigger only from the Lambda console, which adds your rule next to the existing ones. Never save a notification configuration from the API or CLI on this bucket.
+        </div>
+        <div class="rounded-xl border border-amber-500/30 bg-amber-950/20 px-4 py-3 text-sm text-zinc-300">
+          <strong class="text-amber-300">Access:</strong> the class IAM policy does not yet allow students to create Lambda functions, pass <code class="font-mono">Keystone-ETL-Service-Role</code>, add S3 triggers, or read CloudWatch Logs, and that role is not created yet. The instructor runs this lab live until access is granted. Students can follow along and run Step 5 with a console test event once they can create functions.
+        </div>
+      </div>
+
+      <ol class="mt-8 space-y-6 max-w-4xl">
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 1</span>Create the function</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Lambda console → <strong class="text-zinc-200">Create function</strong> → <em>Author from scratch</em>.</p>
+          <ul class="text-sm text-zinc-400 mt-2 space-y-1 list-disc pl-5">
+            <li>Function name: <code class="font-mono text-zinc-200">keystone-s3-event-inspector-<span class="var">&lt;userid&gt;</span></code></li>
+            <li>Runtime: <strong class="text-zinc-200">Python 3.12</strong>; architecture: x86_64</li>
+            <li>Permissions → <em>Change default execution role</em> → <strong class="text-zinc-200">Use an existing role</strong> → <code class="font-mono text-zinc-200">Keystone-ETL-Service-Role</code>. It must allow <code class="font-mono">s3:GetObject</code> on your prefix and write CloudWatch Logs.</li>
+          </ul>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 2</span>Paste the handler and deploy</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Replace <code class="font-mono">lambda_function.py</code> with the handler from section 3 and click <strong class="text-zinc-200">Deploy</strong>. Under <em>Configuration → General configuration</em>, set memory to <strong class="text-zinc-200">256 MB</strong> and timeout to <strong class="text-zinc-200">30 seconds</strong>. The 3-second default is too tight for a cold start that creates a boto3 client.</p>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 3</span>Add the S3 trigger</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed"><strong class="text-zinc-200">Add trigger</strong> → <em>S3</em>.</p>
+          <ul class="text-sm text-zinc-400 mt-2 space-y-1 list-disc pl-5">
+            <li>Bucket: <code class="font-mono text-zinc-200">aws-de-keystone-datasets</code></li>
+            <li>Event types: <strong class="text-zinc-200">All object create events</strong> (<code class="font-mono">s3:ObjectCreated:*</code>)</li>
+            <li>Prefix: <code class="font-mono text-zinc-200">workspace/<span class="var">&lt;userid&gt;</span>/raw/</code> · Suffix: <code class="font-mono text-zinc-200">.json</code></li>
+            <li>Tick the recursive-invocation acknowledgement. This function only reads, so it cannot loop.</li>
+          </ul>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 4</span>Upload a sample JSON order</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Open CloudShell in <span class="font-mono">ap-south-1</span> and paste this. The key has a <code class="font-mono">dt=</code> partition and a space on purpose, so you can see the encoding in the log.</p>
+          <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-upload">Copy</button>
+            <pre id="cli-upload"></pre>
+          </div>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 5</span>Inspect the logs in CloudWatch</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed"><em>Monitor → View CloudWatch logs</em> → the newest log stream. Look for one JSON line per file, then the <code class="font-mono">REPORT</code> line with duration, memory used, and <code class="font-mono">Init Duration</code>, which appears only on a cold start. Upload a second file and compare: the second <code class="font-mono">REPORT</code> line should have no <code class="font-mono">Init Duration</code>.</p>
+          <pre class="plain-out mt-3 rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-4 text-emerald-100/90">[INFO]  2026-12-09T05:42:11.318Z  3f6c1a2e-…  {"request_id": "3f6c1a2e-…", "bucket": "aws-de-keystone-datasets", "raw_key": "workspace/&lt;userid&gt;/raw/dt%3D2026-12-09/order+1001.json", "key": "workspace/&lt;userid&gt;/raw/dt=2026-12-09/order 1001.json", "bytes": 214, "remaining_ms": 29712}
+REPORT RequestId: 3f6c1a2e-…  Duration: 182.40 ms  Billed Duration: 183 ms  Memory Size: 256 MB  Max Memory Used: 84 MB  Init Duration: 412.77 ms</pre>
+          <p class="text-xs text-zinc-500 mt-2">Your request id, timings, and memory will differ. The two keys and the falling <code class="font-mono">remaining_ms</code> are what to look for.</p>
+          <p class="text-sm text-zinc-400 mt-3 leading-relaxed">No upload rights yet? Use <em>Test → Create new event → template <strong class="text-zinc-200">S3 Put</strong></em>, set the bucket name and the encoded key to an object that exists, and click <strong class="text-zinc-200">Test</strong>.</p>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 6</span>Clean up</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Delete the trigger first (<em>Configuration → Triggers</em>), so the bucket keeps no rule pointing at a deleted function. Then delete the function, and the log group <code class="font-mono">/aws/lambda/keystone-s3-event-inspector-<span class="var">&lt;userid&gt;</span></code>.</p>
+        </li>
+      </ol>
+      <p class="mt-6 text-sm text-zinc-300 rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 max-w-4xl"><strong class="text-emerald-300">Done when:</strong> your log shows the encoded <code class="font-mono">raw_key</code> and the decoded <code class="font-mono">key</code> side by side, you can point at <code class="font-mono">Init Duration</code> on the cold call and its absence on the warm one, and the trigger and function are deleted.</p>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-4 border-t border-zinc-800 bg-zinc-900/30" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-400/90">5 · Interview prep</span>
+      <h2 class="text-2xl font-bold text-white mt-1">Daily interview prep</h2>
+      <p class="text-sm text-zinc-500 mt-2 max-w-3xl">Answer out loud, then open the card for the model answer, a snippet, and the trap.</p>
+
+      <details class="interview-accordion mt-8 max-w-4xl">
+        <summary>
+          <span class="badge-easy">EASY</span>
+          <span>Where should you initialize boto3 clients and database connections in a Python Lambda file—inside lambda_handler() or outside at the module level—and why?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> At module level, outside the handler. That code runs once during the Init phase of each execution environment. Every warm invoke reuses the same client, its connection pool, and any open database connection, so only the cold start pays the setup cost. Keep per-event values, such as the key and the request id, inside the handler.</p>
+          <p><strong class="text-zinc-300">Python snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-easy">Copy</button>
+            <pre id="py-easy"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Putting them inside <code class="font-mono">lambda_handler()</code>. That forces a fresh TCP and TLS handshake on every single invocation instead of reusing the warm execution environment.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-medium">MEDIUM</span>
+          <span>Your Python Lambda function transforms a 400 MB Parquet file and runs slowly on CPU, even though it only uses 350 MB of RAM. How can you speed up CPU execution without rewriting your Python code?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> Raise the memory setting. Lambda allocates CPU and network bandwidth in proportion to memory, so 1,769 MB gives one full vCPU and 10,240 MB gives six. Moving from 1,024 MB to 2,048 MB roughly doubles CPU. Because you pay in GB-seconds, a run that finishes twice as fast at twice the memory costs about the same, and often less once the job is CPU-bound. pyarrow decodes Parquet on several threads, so it can use cores beyond the first. Measure at two or three sizes with the <code class="font-mono">REPORT</code> line, or use AWS Lambda Power Tuning.</p>
+          <p><strong class="text-zinc-300">JSON snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-medium">Copy</button>
+            <pre id="json-medium"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Thinking Lambda has a separate vCPU slider. In AWS Lambda, CPU power and network bandwidth scale linearly with memory (1,769 MB = 1 full vCPU). Raising memory to 2,048 MB or 3,008 MB adds CPU and often lowers the total GB-second cost.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-hard">HARD</span>
+          <span>An S3 Event Notification triggers your Python Lambda whenever a file lands in s3://lakehouse/curated/year=2026/month=12/orders.json. Your code reads record["s3"]["object"]["key"] directly and passes it to s3.get_object(), which fails with NoSuchKey. Why?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> The key in the event is URL-encoded. S3 sends <code class="font-mono">curated/year%3D2026/month%3D12/orders.json</code>, and no object has that literal name, so <code class="font-mono">get_object</code> returns <code class="font-mono">NoSuchKey</code>. Decode with <code class="font-mono">urllib.parse.unquote_plus()</code>, which turns <code class="font-mono">%3D</code> back into <code class="font-mono">=</code> and <code class="font-mono">+</code> back into a space. Plain <code class="font-mono">unquote()</code> is not enough, because it leaves <code class="font-mono">+</code> as a literal plus sign.</p>
+          <p><strong class="text-zinc-300">Python snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-hard">Copy</button>
+            <pre id="py-hard"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Blaming IAM or eventual consistency. S3 event notifications URL-encode special characters, such as <code class="font-mono">=</code> into <code class="font-mono">%3D</code> and spaces into <code class="font-mono">+</code>. Wrap the key in <code class="font-mono">urllib.parse.unquote_plus(key)</code> before calling <code class="font-mono">get_object()</code>.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 4 · Day 2 · AWS Lambda architecture, triggers, and Python handlers ·
+  <a href="Day_01_SQS_Architecture_and_S3_Buffer.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← SQS Day 1</a>
+  ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 4 index</a>
+  <p class="mt-2 text-zinc-600">Create clients once, decode every S3 key, and size memory for CPU, not just for RAM.</p>
+</footer>
+
+<script>
+(function () {
+  const PY_INIT = [
+    'import boto3',
+    '',
+    's3 = boto3.client("s3")          # Init phase: runs once per execution environment',
+    '',
+    'def lambda_handler(event, context):',
+    '    # Invoke phase: runs on every event and reuses the client above',
+    '    key = event["Records"][0]["s3"]["object"]["key"]',
+    '    return {"statusCode": 200, "key": key}'
+  ].join('\n');
+
+  const PY_HANDLER = [
+    'import json',
+    'import logging',
+    'import os',
+    'import urllib.parse',
+    '',
+    'import boto3',
+    '',
+    'logger = logging.getLogger()',
+    'logger.setLevel(os.environ.get("LOG_LEVEL", "INFO"))',
+    '',
+    '# Created once per execution environment and reused on warm invokes',
+    's3 = boto3.client("s3")',
+    '',
+    '',
+    'def lambda_handler(event, context):',
+    '    processed = []',
+    '    for record in event.get("Records", []):',
+    '        bucket = record["s3"]["bucket"]["name"]',
+    '        raw_key = record["s3"]["object"]["key"]',
+    '        key = urllib.parse.unquote_plus(raw_key)   # "dt%3D2026-12-09/order+1001.json" -> "dt=2026-12-09/order 1001.json"',
+    '',
+    '        head = s3.head_object(Bucket=bucket, Key=key)',
+    '',
+    '        logger.info(json.dumps({',
+    '            "request_id": context.aws_request_id,',
+    '            "bucket": bucket,',
+    '            "raw_key": raw_key,',
+    '            "key": key,',
+    '            "bytes": head["ContentLength"],',
+    '            "remaining_ms": context.get_remaining_time_in_millis(),',
+    '        }))',
+    '        processed.append(key)',
+    '',
+    '    return {"statusCode": 200, "processed": len(processed), "keys": processed}'
+  ].join('\n');
+
+  const CLI_UPLOAD = `cat > order.json <<'EOF'
+{"order_id": 1001, "customer_id": "C-204", "order_date": "2026-12-09", "items": [{"sku": "TEA-01", "qty": 2, "price": 120.0}], "total": 240.0, "status": "placed"}
+EOF
+
+aws s3 cp order.json "s3://aws-de-keystone-datasets/workspace/<userid>/raw/dt=2026-12-09/order 1001.json" --region ap-south-1
+
+aws s3 cp order.json "s3://aws-de-keystone-datasets/workspace/<userid>/raw/dt=2026-12-09/order 1002.json" --region ap-south-1`;
+
+  const PY_EASY = [
+    'import boto3',
+    'import psycopg2',
+    '',
+    's3 = boto3.client("s3")                    # once per environment',
+    'conn = psycopg2.connect(host="...", dbname="dw")  # reused while warm',
+    '',
+    'def lambda_handler(event, context):',
+    '    with conn.cursor() as cur:',
+    '        cur.execute("SELECT 1")',
+    '    return {"statusCode": 200}'
+  ].join('\n');
+
+  const JSON_MEDIUM = `{
+  "FunctionName": "orders-parquet-transform",
+  "before": { "MemorySize": 1024, "vCPU": "about 0.58", "Duration_s": 80, "GB_seconds": 80 },
+  "after":  { "MemorySize": 2048, "vCPU": "about 1.16", "Duration_s": 38, "GB_seconds": 76 },
+  "note": "Example numbers. Measure your own function with the REPORT line."
+}`;
+
+  const PY_HARD = [
+    'import urllib.parse',
+    '',
+    'raw_key = record["s3"]["object"]["key"]',
+    '# "curated/year%3D2026/month%3D12/orders.json"',
+    'key = urllib.parse.unquote_plus(raw_key)',
+    '# "curated/year=2026/month=12/orders.json"',
+    'obj = s3.get_object(Bucket=record["s3"]["bucket"]["name"], Key=key)'
+  ].join('\n');
+
+  const GOLD = '&lt;userid&gt;';
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function gold(html) {
+    return html.split(GOLD).join('<span class="var">' + GOLD + '</span>');
+  }
+
+  function highlightPy(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (chunk) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(chunk); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/\b(?:True|False|None)\b/g, '<span class="tok-bool">$&</span>');
+      t = t.replace(/\b(?:and|as|break|class|continue|def|del|elif|else|except|finally|for|from|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield|if)\b/g, '<span class="tok-cmd">$&</span>');
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function highlightJson(raw) {
+    const esc = escapeHtml(raw);
+    return esc.replace(/"(?:\\.|[^"\\])*"(?:\s*:)?|\b(?:true|false|null)\b/g, (m) => {
+      if (m === 'true' || m === 'false' || m === 'null') return '<span class="tok-bool">' + m + '</span>';
+      const colon = m.match(/\s*:$/);
+      if (colon) return '<span class="tok-key">' + m.slice(0, m.length - colon[0].length) + '</span>' + colon[0];
+      return '<span class="tok-str">' + m + '</span>';
+    });
+  }
+
+  function highlightCli(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/^\s*#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/(^|\s)(--[\w-]+)/g, '$1<span class="tok-flag">$2</span>');
+      t = t.replace(/^(aws|cat)\b/, '<span class="tok-cmd">$1</span>');
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function fill(id, raw, lang) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    const html = lang === 'json' ? highlightJson(raw) : lang === 'cli' ? highlightCli(raw) : highlightPy(raw);
+    el.innerHTML = gold(html);
+  }
+
+  fill('py-init', PY_INIT, 'py');
+  fill('py-handler', PY_HANDLER, 'py');
+  fill('cli-upload', CLI_UPLOAD, 'cli');
+  fill('py-easy', PY_EASY, 'py');
+  fill('json-medium', JSON_MEDIUM, 'json');
+  fill('py-hard', PY_HARD, 'py');
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = document.getElementById(btn.getAttribute('data-copy-from'));
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      const flash = (label) => {
+        btn.textContent = label;
+        btn.classList.toggle('is-copied', label === 'Copied!');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1400);
+      };
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '0';
+      ta.style.top = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      ta.remove();
+      if (ok) { flash('Copied!'); return; }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash('Copied!')).catch(() => flash('Copy failed'));
+        return;
+      }
+      flash('Copy failed');
+    });
+  });
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) bump(s.id); });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>

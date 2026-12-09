@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Day 6: clean the shared employee lab file with Python string methods, share it with a 60-second presigned URL, and archive your own copy to Glacier Instant Retrieval.">
+<title>Day 6 — End-to-End S3 Pipeline with Python &amp; Boto3 | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; scroll-padding-top: 7.5rem; }
+  @media (max-width: 720px) { html { scroll-padding-top: 12rem; } }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre {
+    white-space: pre;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    margin: 0;
+    color: #d4d4d8;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  .var { color: #fde68a; background: rgba(251, 191, 36, 0.16); border-radius: 3px; padding: 0 0.12rem; }
+  .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+  .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; }
+  .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+  .data-tbl td { font-size: 0.78rem; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 3 day list">
+          Week 3 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">6</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../../index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="Day_05_S3_Events_Lakehouse_Tables_and_Security.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Prev: S3 Day 5</a>
+      <a href="#overview" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">Overview</a>
+      <a href="#demo-1" class="px-2.5 py-1.5 rounded-md text-sky-300/90 hover:text-white hover:bg-sky-500/10 whitespace-nowrap">Demo 1: Clean &amp; Write</a>
+      <a href="#demo-2" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">Demo 2: Presigned URL</a>
+      <a href="#demo-3" class="px-2.5 py-1.5 rounded-md text-teal-300/90 hover:text-white hover:bg-teal-500/10 whitespace-nowrap">Demo 3: Smart Archive</a>
+      <a href="#checklist" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Console Checklist</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(56,189,248,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(45,212,191,0.10),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">Section 6 · Amazon S3 · Day 6</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        Hands-On Lab: End-to-End S3 Pipeline with Python &amp; Boto3
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Week 3 · Day 6 · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        The class file is already in S3. Names have extra spaces and mixed case, and two rows are junk. You copy it into your own folder, fix the names, hand a classmate a link that dies after 60 seconds, and archive your copy. The shared file stays where it is.
+      </p>
+      <div class="flex flex-wrap gap-2 mt-6" aria-label="boto3 calls in this lab">
+        <span class="font-mono text-xs text-teal-100 bg-teal-500/10 border border-teal-400/35 rounded-full px-2.5 py-1">get_object</span>
+        <span class="font-mono text-xs text-teal-100 bg-teal-500/10 border border-teal-400/35 rounded-full px-2.5 py-1">put_object</span>
+        <span class="font-mono text-xs text-teal-100 bg-teal-500/10 border border-teal-400/35 rounded-full px-2.5 py-1">generate_presigned_url</span>
+        <span class="font-mono text-xs text-teal-100 bg-teal-500/10 border border-teal-400/35 rounded-full px-2.5 py-1">copy_object</span>
+        <span class="font-mono text-xs text-teal-100 bg-teal-500/10 border border-teal-400/35 rounded-full px-2.5 py-1">delete_object</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="overview" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">1 · Overview</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Master end-to-end architecture</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">Read the picture left to right. One Python file does every step. It copies the class file into your folder, cleans that copy, prints a 60-second link, then archives your raw copy and deletes only that copy.</p>
+
+      <div class="mt-8 space-y-3" role="img" aria-label="Three-step S3 pipeline. The script copies hr/csv/employees_lab/employees.csv into workspace/userid/raw/employees.csv, cleans it to workspace/userid/processed/employees.csv, makes a 60-second download link, then copies the workspace raw file to archive as Glacier Instant Retrieval and deletes only that workspace copy.">
+        <div class="flex flex-wrap items-center gap-2 rounded-2xl border border-zinc-800 bg-black/30 p-4">
+          <div class="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 min-w-[9rem]"><b class="block text-sm">hr/csv/employees_lab/employees.csv</b><small class="text-zinc-500">Shared class file. Do not delete.</small></div>
+          <span class="text-teal-300 font-bold" aria-hidden="true">→</span>
+          <div class="rounded-lg border border-teal-500/40 bg-teal-950/30 px-3 py-2 min-w-[9rem]"><b class="block text-sm">Your raw copy</b><small class="text-zinc-400">workspace/&lt;userid&gt;/raw/employees.csv</small></div>
+          <span class="text-teal-300 font-bold" aria-hidden="true">→</span>
+          <div class="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 min-w-[9rem]"><b class="block text-sm">processed/employees.csv</b><small class="text-zinc-500">20 clean employees</small></div>
+          <span class="text-teal-300 font-bold" aria-hidden="true">→</span>
+          <div class="rounded-lg border border-teal-500/40 bg-teal-950/30 px-3 py-2 min-w-[9rem]"><b class="block text-sm">Demo 2</b><small class="text-zinc-400">60-second presigned URL</small></div>
+          <span class="text-teal-300 font-bold" aria-hidden="true">→</span>
+          <div class="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 min-w-[9rem]"><b class="block text-sm">Classmate’s browser</b><small class="text-zinc-500">Downloads the clean file</small></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 rounded-2xl border border-zinc-800 bg-black/30 p-4">
+          <div class="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 min-w-[9rem]"><b class="block text-sm">Your raw copy</b><small class="text-zinc-500">workspace/&lt;userid&gt;/raw/employees.csv</small></div>
+          <span class="text-teal-300 font-bold" aria-hidden="true">→</span>
+          <div class="rounded-lg border border-amber-500/40 bg-amber-950/20 px-3 py-2 min-w-[9rem]"><b class="block text-sm">Demo 3</b><small class="text-zinc-400">Copy, change storage class, delete original</small></div>
+          <span class="text-teal-300 font-bold" aria-hidden="true">→</span>
+          <div class="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 min-w-[9rem]"><b class="block text-sm">archive/employees.csv</b><small class="text-zinc-500">Storage class: GLACIER_IR</small></div>
+        </div>
+      </div>
+
+      <div class="mt-6 rounded-xl border border-amber-500/40 bg-amber-950/20 px-4 py-4 text-sm text-zinc-300 leading-relaxed">
+        <strong class="text-amber-200">Change USERID to your own userid before you run anything.</strong>
+        It is marked in gold. The bucket stays <code class="font-mono text-amber-200">aws-de-keystone-datasets</code>.
+        You may write only under <code class="font-mono">workspace/&lt;your-userid&gt;/</code>.
+        Leave <code class="font-mono">hr/csv/employees_lab/employees.csv</code> alone. That file is shared, and your user cannot delete it. The hierarchy file used in the SQL labs is a different object and is not part of this script.
+      </div>
+
+      <p class="text-sm text-zinc-400 mt-6">Install the library once, in CloudShell or on your laptop after <code class="font-mono text-zinc-200">aws configure</code>.</p>
+      <div class="code-block mt-3 max-w-xl rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="setup">Copy</button>
+        <pre id="setup"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="demo-1" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-sky-300/90">2 · Demo 1</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Clean the file in memory</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed"><code class="font-mono text-zinc-200">get_object</code> downloads your copy into Python. <code class="font-mono text-zinc-200">strip()</code> and <code class="font-mono text-zinc-200">title()</code> fix the id and the name. <code class="font-mono text-zinc-200">put_object</code> writes a new file under your workspace. The shared class file is never deleted.</p>
+
+      <div class="grid lg:grid-cols-2 gap-4 mt-8">
+        <article class="rounded-xl border border-rose-500/40 bg-rose-950/20 p-5">
+          <p class="text-[11px] font-mono text-rose-300">Messy input · rows from the class file</p>
+          <pre class="mt-3 font-mono text-sm text-zinc-200 overflow-x-auto">emp_id,emp_name,role,department
+ 1 ,  anita  RAO ,Chief Executive Officer,Executive
+2,  rahul  MEHTA ,Chief Technology Officer,Engineering
+,   ,Data Engineer,Data
+x,Ghost User,Intern,Unknown</pre>
+          <p class="text-sm text-zinc-400 mt-3">Spaces around the id. The name is lowercase then uppercase. One row has no id and no name. One id is the letter <code class="font-mono">x</code>. Role and department are already fine.</p>
+        </article>
+        <article class="rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-5">
+          <p class="text-[11px] font-mono text-emerald-300">Cleaned output · same people as the hierarchy file</p>
+          <pre class="mt-3 font-mono text-sm text-zinc-200 overflow-x-auto">emp_id,emp_name,role,department
+1,Anita Rao,Chief Executive Officer,Executive
+2,Rahul Mehta,Chief Technology Officer,Engineering
+3,Priya Nair,Chief Data Officer,Data</pre>
+          <p class="text-sm text-zinc-400 mt-3">20 rows remain. The id loses its spaces. The name becomes title case. The two junk rows are gone. Role and department are copied through.</p>
+        </article>
+      </div>
+
+      <div class="mt-6 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Two calls on the name. Then skip a row whose id is not a number or whose name is blank.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Method</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Column</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Before</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">After</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-mono">strip()</td>
+              <td>emp_id</td>
+              <td class="font-mono">" 1 "</td>
+              <td class="font-mono">"1"</td>
+            </tr>
+            <tr>
+              <td class="font-mono">split() then title()</td>
+              <td>emp_name</td>
+              <td class="font-mono">"  anita  RAO "</td>
+              <td class="font-mono">"Anita Rao"</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="text-lg font-semibold text-white mt-8">One script</h3>
+      <p class="text-sm text-zinc-400 mt-1">Copy this once. Comment lines split the steps. Step 0 copies the class file into your folder. Step 3 deletes that copy only. Run it again only if you want a fresh copy, because the class file is still in <code class="font-mono">hr/</code>.</p>
+      <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="pipeline">Copy</button>
+        <pre id="pipeline"></pre>
+      </div>
+      <ol class="mt-4 space-y-2 text-sm text-zinc-300 list-decimal pl-5 max-w-3xl leading-relaxed">
+        <li><code class="font-mono">boto3.client("s3")</code> opens a phone line to S3 in Mumbai (<code class="font-mono">ap-south-1</code>).</li>
+        <li><code class="font-mono">get_object</code> returns the file as raw bytes. A byte is a number, not a letter.</li>
+        <li><code class="font-mono">.decode("utf-8")</code> turns those bytes into text you can split into lines. UTF-8 is the alphabet the file was saved with.</li>
+        <li><code class="font-mono">strip()</code> takes the spaces off the id. <code class="font-mono">split()</code> and <code class="font-mono">title()</code> turn <code class="font-mono">anita  RAO</code> into Anita Rao. Role and department are only stripped.</li>
+        <li>A row is dropped when the id is not a number or the name is blank. That removes the empty row and the row whose id is <code class="font-mono">x</code>.</li>
+        <li><code class="font-mono">.encode("utf-8")</code> turns your cleaned text back into bytes. <code class="font-mono">put_object</code> only accepts bytes.</li>
+        <li>The new file is <code class="font-mono text-amber-200">workspace/&lt;userid&gt;/processed/employees.csv</code>. Step 3 archives and deletes <code class="font-mono text-amber-200">workspace/&lt;userid&gt;/raw/employees.csv</code> only.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="demo-2" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">3 · Demo 2</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">A link that works for 60 seconds</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">The bucket blocks the public. A presigned URL is a temporary pass for one file. It is not a public bucket.</p>
+
+      <div class="grid md:grid-cols-2 gap-4 mt-8">
+        <article class="rounded-xl border border-rose-500/40 bg-rose-950/20 p-5">
+          <p class="text-[11px] font-mono text-rose-300">Bucket stays locked</p>
+          <h3 class="text-lg font-semibold text-white mt-1">Block all public access: ON</h3>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">A stranger who guesses the file name gets Access Denied. Do not turn public access on for this lab.</p>
+        </article>
+        <article class="rounded-xl border border-amber-500/40 bg-amber-950/20 p-5">
+          <p class="text-[11px] font-mono text-amber-300">60-second pass</p>
+          <h3 class="text-lg font-semibold text-white mt-1">ExpiresIn = 60</h3>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">The link names one file, <code class="font-mono text-amber-200">workspace/&lt;userid&gt;/processed/employees.csv</code>, and the time it stops working. After that, the same link is refused.</p>
+        </article>
+      </div>
+
+      <p class="text-sm text-zinc-400 mt-6">The link is the second comment block in the one script. <code class="font-mono">ExpiresIn=60</code> is the only timer.</p>
+      <div class="mt-4 rounded-xl border border-sky-500/40 bg-sky-950/20 px-4 py-4 text-sm text-zinc-300 leading-relaxed">
+        <strong class="text-sky-200">No network call is made to build the link.</strong>
+        <code class="font-mono">generate_presigned_url()</code> signs the link on your computer with the same login you already have. AWS is contacted only when someone opens the link. The link can only do what your user is already allowed to do. If you cannot read the file, the link cannot either.
+      </div>
+
+      <h3 class="text-lg font-semibold text-white mt-8">60-second classroom experiment</h3>
+      <div class="grid md:grid-cols-3 gap-4 mt-4">
+        <article class="rounded-xl border border-zinc-800 border-t-2 border-t-teal-400 bg-black/30 p-4">
+          <p class="font-mono text-sm text-teal-300 font-semibold">0s</p>
+          <p class="text-sm text-zinc-300 mt-2">Run the one script. Copy the printed link and send it to one classmate.</p>
+        </article>
+        <article class="rounded-xl border border-zinc-800 border-t-2 border-t-teal-400 bg-black/30 p-4">
+          <p class="font-mono text-sm text-teal-300 font-semibold">15s</p>
+          <p class="text-sm text-zinc-300 mt-2">They click it. The browser downloads <code class="font-mono">employees.csv</code> even though the bucket is private.</p>
+        </article>
+        <article class="rounded-xl border border-zinc-800 border-t-2 border-t-teal-400 bg-black/30 p-4">
+          <p class="font-mono text-sm text-teal-300 font-semibold">61s</p>
+          <p class="text-sm text-zinc-300 mt-2">They refresh. AWS answers <code class="font-mono">AccessDenied</code> and says the request has expired.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="demo-3" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-teal-300/90">4 · Demo 3</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Archive the raw file and change its storage class now</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">S3 has no move button and no rename button. A move is a copy, then a delete. Putting <code class="font-mono text-zinc-200">StorageClass</code> on the copy changes the class on that new file immediately. You do not wait 30 days for a lifecycle rule.</p>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">All three classes on this table can be read in milliseconds. The price and the small-file rule are what change.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Class</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">How fast you can read it</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What you pay for</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Watch-out</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-mono">STANDARD</td>
+              <td>Milliseconds</td>
+              <td>Highest storage price. No retrieval fee.</td>
+              <td>Fine for files you open every day.</td>
+            </tr>
+            <tr>
+              <td class="font-mono">INTELLIGENT_TIERING</td>
+              <td>Milliseconds on the automatic tiers</td>
+              <td>S3 moves the file between warm and cool tiers by itself. A small monitoring fee per object.</td>
+              <td>Files under 128 KB are not moved. Use this when you are not sure how often the file will be opened.</td>
+            </tr>
+            <tr>
+              <td class="font-mono">GLACIER_IR</td>
+              <td>Milliseconds</td>
+              <td>Lower storage price, plus a fee each time you read it.</td>
+              <td>Billed as at least 128 KB, and for at least 90 days, even if you delete it sooner.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="text-sm text-zinc-400 mt-6">The archive is the third comment block in the same script. <code class="font-mono">copy_object</code> runs, and only then <code class="font-mono">delete_object</code>. If the copy raises an error, Python stops and the raw file stays.</p>
+      <div class="mt-4 rounded-xl border border-rose-500/40 bg-rose-950/20 px-4 py-4 text-sm text-zinc-300 leading-relaxed">
+        <strong class="text-rose-200">Two beginner gotchas.</strong>
+        <ol class="mt-2 space-y-2 list-decimal pl-5">
+          <li>Copy first, then delete. The delete is your workspace copy, <code class="font-mono text-amber-200">workspace/&lt;userid&gt;/raw/employees.csv</code>. The class file in <code class="font-mono">hr/</code> is not in that call.</li>
+          <li>Use <code class="font-mono">GLACIER_IR</code> (Glacier Instant Retrieval) when someone might open the archive later today. Flexible Glacier makes you request a restore and then wait, sometimes for hours. Instant Retrieval does not.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="checklist" class="scroll-mt-4 border-t border-zinc-800 bg-zinc-900/30" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-400/90">5 · Checklist</span>
+      <h2 class="text-2xl font-bold text-white mt-1">Live AWS console checklist</h2>
+      <p class="text-sm text-zinc-500 mt-2 max-w-3xl">Open S3 → <code class="font-mono text-amber-200/90">aws-de-keystone-datasets</code> → your <code class="font-mono">workspace/&lt;userid&gt;/</code> folder. Tick each line only after you see it.</p>
+      <ul class="mt-6 max-w-3xl divide-y divide-zinc-800 rounded-xl border border-zinc-800 bg-black/30 px-4">
+        <li><label class="flex gap-3 items-start py-3 cursor-pointer text-sm text-zinc-300"><input class="mt-1 accent-emerald-400" type="checkbox" data-check="clean"> <span><code class="font-mono text-amber-200">workspace/&lt;userid&gt;/processed/employees.csv</code> has 20 rows. Anita Rao is Chief Executive Officer in Executive. The blank name and the row whose id is x are gone.</span></label></li>
+        <li><label class="flex gap-3 items-start py-3 cursor-pointer text-sm text-zinc-300"><input class="mt-1 accent-emerald-400" type="checkbox" data-check="url"> <span>The presigned link downloads the file at once, and the same link returns <code class="font-mono">AccessDenied</code> after 60 seconds.</span></label></li>
+        <li><label class="flex gap-3 items-start py-3 cursor-pointer text-sm text-zinc-300"><input class="mt-1 accent-emerald-400" type="checkbox" data-check="archive"> <span><code class="font-mono text-amber-200">workspace/&lt;userid&gt;/archive/employees.csv</code> is listed, and the <strong class="text-zinc-100">Storage class</strong> column says Glacier Instant Retrieval.</span></label></li>
+        <li><label class="flex gap-3 items-start py-3 cursor-pointer text-sm text-zinc-300"><input class="mt-1 accent-emerald-400" type="checkbox" data-check="raw"> <span><code class="font-mono text-amber-200">workspace/&lt;userid&gt;/raw/employees.csv</code> is gone. <code class="font-mono text-amber-200">hr/csv/employees_lab/employees.csv</code> is still there.</span></label></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 3 · Day 6 · clean, share, and archive with boto3 ·
+  <a href="Day_05_S3_Events_Lakehouse_Tables_and_Security.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← S3 Day 5</a>
+  ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 3 index</a>
+  <p class="mt-2 text-zinc-600">Next: <a href="../week-04/Day_01_SQS_Architecture_and_S3_Buffer.html" class="text-emerald-400 hover:text-emerald-300">Week 4 Day 1 — Amazon SQS</a>.</p>
+  <p class="mt-2 text-zinc-600">Clean in memory, share with a link that expires, then copy before you delete.</p>
+</footer>
+
+<script>
+(function () {
+  const SETUP = 'pip install boto3';
+
+  const PIPELINE = [
+    'import boto3',
+    '',
+    'BUCKET = "aws-de-keystone-datasets"',
+    'USERID = "abhila"',
+    'SOURCE_KEY = "hr/csv/employees_lab/employees.csv"',
+    'RAW_KEY = "workspace/" + USERID + "/raw/employees.csv"',
+    'CLEAN_KEY = "workspace/" + USERID + "/processed/employees.csv"',
+    'ARCHIVE_KEY = "workspace/" + USERID + "/archive/employees.csv"',
+    '',
+    's3 = boto3.client("s3", region_name="ap-south-1")',
+    '',
+    '# --- 0. Copy the class file into your folder. Do not delete the class file. ---',
+    's3.copy_object(',
+    '    Bucket=BUCKET,',
+    '    Key=RAW_KEY,',
+    '    CopySource={"Bucket": BUCKET, "Key": SOURCE_KEY},',
+    ')',
+    '',
+    '# --- 1. Read your copy, fix the four columns, and write a cleaned file ---',
+    'raw_bytes = s3.get_object(Bucket=BUCKET, Key=RAW_KEY)["Body"].read()',
+    'text = raw_bytes.decode("utf-8")',
+    '',
+    'lines = text.splitlines()',
+    'cleaned = [lines[0].strip()]',
+    '',
+    'for line in lines[1:]:',
+    '    parts = line.split(",")',
+    '    if len(parts) < 4:',
+    '        continue',
+    '    emp_id = parts[0].strip()',
+    '    name = " ".join(parts[1].split()).title()',
+    '    role = parts[2].strip()',
+    '    department = parts[3].strip()',
+    '    if not emp_id.isdigit() or not name:',
+    '        continue',
+    '    cleaned.append(emp_id + "," + name + "," + role + "," + department)',
+    '',
+    'body = ("\\n".join(cleaned) + "\\n").encode("utf-8")',
+    's3.put_object(',
+    '    Bucket=BUCKET,',
+    '    Key=CLEAN_KEY,',
+    '    Body=body,',
+    '    ContentType="text/csv",',
+    ')',
+    'print("Wrote", CLEAN_KEY, "with", len(cleaned) - 1, "employees")',
+    '',
+    '# --- 2. Build a 60-second download link for the cleaned file ---',
+    'url = s3.generate_presigned_url(',
+    '    "get_object",',
+    '    Params={"Bucket": BUCKET, "Key": CLEAN_KEY},',
+    '    ExpiresIn=60,',
+    ')',
+    'print(url)',
+    '',
+    '# --- 3. Archive your raw copy, then delete that copy only ---',
+    's3.copy_object(',
+    '    Bucket=BUCKET,',
+    '    Key=ARCHIVE_KEY,',
+    '    CopySource={"Bucket": BUCKET, "Key": RAW_KEY},',
+    '    StorageClass="GLACIER_IR",  # or "INTELLIGENT_TIERING"',
+    ')',
+    's3.delete_object(Bucket=BUCKET, Key=RAW_KEY)',
+    'print("Archived to", ARCHIVE_KEY, "and removed", RAW_KEY)'
+  ].join('\n');
+
+  const MARKS = [
+    'hr/csv/employees_lab/employees.csv',
+    'aws-de-keystone-datasets',
+    'abhila',
+    'INTELLIGENT_TIERING',
+    'GLACIER_IR'
+  ];
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function highlightPy(raw) {
+    const html = escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (chunk) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(chunk); return token; };
+      let t = line.replace(/"""[\s\S]*"""|'''[\s\S]*'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/\b(?:True|False|None)\b/g, '<span class="tok-bool">$&</span>');
+      t = t.replace(/\b(?:and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield|if)\b/g, '<span class="tok-cmd">$&</span>');
+      slots.forEach((chunk, i) => { t = t.split('\u0000' + i + '\u0000').join(chunk); });
+      return t;
+    }).join('\n');
+    return MARKS.reduce((acc, word) => acc.split(escapeHtml(word)).join('<span class="var">' + escapeHtml(word) + '</span>'), html);
+  }
+
+  function fill(id, raw) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    el.innerHTML = highlightPy(raw);
+  }
+
+  fill('setup', SETUP);
+  fill('pipeline', PIPELINE);
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = document.getElementById(btn.getAttribute('data-copy-from'));
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      const flash = (label) => {
+        btn.textContent = label;
+        btn.classList.toggle('is-copied', label === 'Copied!');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1400);
+      };
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '0';
+      ta.style.top = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      ta.remove();
+      if (ok) { flash('Copied!'); return; }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash('Copied!')).catch(() => flash('Copy failed'));
+        return;
+      }
+      flash('Copy failed');
+    });
+  });
+
+  const storeKey = 'week3-day6-s3-checks';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storeKey) || '{}'); } catch (err) { saved = {}; }
+  document.querySelectorAll('[data-check]').forEach((box) => {
+    const name = box.getAttribute('data-check');
+    box.checked = !!saved[name];
+    box.addEventListener('change', () => {
+      saved[name] = box.checked;
+      try { localStorage.setItem(storeKey, JSON.stringify(saved)); } catch (err) { /* private mode */ }
+    });
+  });
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) bump(s.id); });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>

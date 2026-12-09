@@ -16,6 +16,7 @@ Published from branch **`main`**, site root. Open:
 | Week 1 index | [weeks/week-01/index.html](weeks/week-01/index.html) |
 | Week 2 index | [weeks/week-02/index.html](weeks/week-02/index.html) |
 | Week 3 index | [weeks/week-03/index.html](weeks/week-03/index.html) |
+| Week 4 index | [weeks/week-04/index.html](weeks/week-04/index.html) |
 
 Each week index links to day pages; each day page links back to its week index and **Course home** (`../../index.html` from a day file).
 
@@ -48,6 +49,15 @@ Five-day mini-project: clean orders locally (Days 1–3), logging & error handli
 | 2 | [Trust policy and the IAM role](weeks/week-03/Day_02_IAM_Roles_and_Service_Execution.html) |
 | 3 | [Policy simulator, IAM habits, and a retail day](weeks/week-03/Day_03_IAM_Simulator_Best_Practices_and_S3_Intro.html) |
 | 4 | [S3 architecture, storage classes, and lifecycle](weeks/week-03/Day_04_S3_Architecture_Storage_Classes_and_Lifecycle.html) |
+| 5 | [S3 events, lakehouse tables, and security](weeks/week-03/Day_05_S3_Events_Lakehouse_Tables_and_Security.html) |
+| 6 | [S3 boto3 end-to-end pipeline lab](weeks/week-03/Day_06_S3_Boto3_End_to_End_Pipeline.html) |
+
+### Week 4 — Event-driven pipelines (SQS and Lambda)
+
+| Day | Lesson |
+|-----|--------|
+| 1 | [Amazon SQS architecture and S3 event buffer](weeks/week-04/Day_01_SQS_Architecture_and_S3_Buffer.html) |
+| 2 | [Lambda architecture, triggers, and Python handlers](weeks/week-04/Day_02_Lambda_Architecture_Triggers_and_Python.html) |
 
 ### Companion code repo (Week 2 labs)
 
@@ -76,7 +86,14 @@ weeks/
     Day_02_IAM_Roles_and_Service_Execution.html
     Day_03_IAM_Simulator_Best_Practices_and_S3_Intro.html
     Day_04_S3_Architecture_Storage_Classes_and_Lifecycle.html
+    Day_05_S3_Events_Lakehouse_Tables_and_Security.html
+    Day_06_S3_Boto3_End_to_End_Pipeline.html
     assets/                     # IAM and S3 diagrams
+  week-04/
+    index.html                  # Week 4 day list (+ link to course home)
+    Day_01_SQS_Architecture_and_S3_Buffer.html
+    Day_02_Lambda_Architecture_Triggers_and_Python.html
+    assets/                     # Lambda diagrams
 ```
 
 ## Local preview

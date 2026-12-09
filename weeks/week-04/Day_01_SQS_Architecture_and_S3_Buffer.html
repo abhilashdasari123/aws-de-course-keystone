@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Week 4 Day 1: Amazon SQS for beginners. Standard vs FIFO, visibility timeout, long polling, dead-letter queues, SQS with Lambda, and SQS as a buffer for S3 events.">
+<title>Day 1 — Amazon SQS: Queues, Retries &amp; a Buffer for S3 Events | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; scroll-padding-top: 7.5rem; }
+  @media (max-width: 720px) { html { scroll-padding-top: 12rem; } }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre, pre.plain-out {
+    white-space: pre;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    margin: 0;
+    color: #d4d4d8;
+    font-variant-ligatures: none;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  .var { color: #fde68a; background: rgba(251, 191, 36, 0.16); border-radius: 3px; padding: 0 0.12rem; }
+  .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+  .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; }
+  .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+  .data-tbl td { font-size: 0.78rem; }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+  details.interview-accordion > summary {
+    padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+    display: flex; align-items: flex-start; gap: 0.75rem;
+  }
+  details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+  details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+  details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+  .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+  .badge-medium { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(69 26 3 / 0.5); color: rgb(251 191 36); border: 1px solid rgb(245 158 11 / 0.4); flex-shrink: 0; }
+  .badge-hard { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(76 5 25 / 0.45); color: rgb(251 113 133); border: 1px solid rgb(244 63 94 / 0.4); flex-shrink: 0; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+  .flow { display: flex; flex-direction: column; align-items: stretch; gap: 0.5rem; }
+  .flow-arrow { color: rgb(113 113 122); text-align: center; font-size: 1.1rem; line-height: 1; }
+  .flow-arrow::before { content: '↓'; }
+  @media (min-width: 768px) {
+    .flow { flex-direction: row; align-items: center; }
+    .flow > .flow-box { flex: 1 1 0; }
+    .flow-arrow::before { content: '→'; }
+  }
+  .ticket { border: 1px dashed rgb(251 191 36 / 0.55); background: rgb(69 26 3 / 0.35); color: rgb(253 230 138); border-radius: 0.375rem; padding: 0.15rem 0.45rem; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.7rem; display: inline-block; }
+  .lane { min-height: 7.5rem; transition: border-color 0.25s ease, background-color 0.25s ease; }
+  .lane.is-active { border-color: rgb(52 211 153 / 0.7); background: rgb(6 78 59 / 0.25); }
+  .lane.is-active.lane-dlq { border-color: rgb(244 63 94 / 0.7); background: rgb(76 5 25 / 0.3); }
+  .step-btn[disabled] { opacity: 0.4; cursor: not-allowed; }
+  .path-btn.is-on { background: rgb(16 185 129 / 0.2); border-color: rgb(16 185 129 / 0.6); color: rgb(167 243 208); }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 4 day list">
+          Week 4 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">1</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../../index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="../week-03/Day_06_S3_Boto3_End_to_End_Pipeline.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Prev: Week 3 Day 6</a>
+      <a href="#queue" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">What a Queue Is</a>
+      <a href="#standard-fifo" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">Standard vs FIFO</a>
+      <a href="#pipeline" class="px-2.5 py-1.5 rounded-md text-teal-300/90 hover:text-white hover:bg-teal-500/10 whitespace-nowrap">SQS in a Pipeline</a>
+      <a href="#visibility" class="px-2.5 py-1.5 rounded-md text-sky-300/90 hover:text-white hover:bg-sky-500/10 whitespace-nowrap">Visibility Timeout</a>
+      <a href="#long-polling" class="px-2.5 py-1.5 rounded-md text-cyan-300/90 hover:text-white hover:bg-cyan-500/10 whitespace-nowrap">Long Polling</a>
+      <a href="#dlq" class="px-2.5 py-1.5 rounded-md text-rose-300/90 hover:text-white hover:bg-rose-500/10 whitespace-nowrap">Dead-Letter Queue</a>
+      <a href="#lambda" class="px-2.5 py-1.5 rounded-md text-orange-300/90 hover:text-white hover:bg-orange-500/10 whitespace-nowrap">SQS + Lambda</a>
+      <a href="#buffer" class="px-2.5 py-1.5 rounded-md text-lime-300/90 hover:text-white hover:bg-lime-500/10 whitespace-nowrap">Queue as a Buffer</a>
+      <a href="#labs" class="px-2.5 py-1.5 rounded-md text-sky-300/90 hover:text-white hover:bg-sky-500/10 whitespace-nowrap">Hands-On Demo</a>
+      <a href="#interview" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Interview Prep</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(52,211,153,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(251,191,36,0.08),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">Section 14 · Amazon SQS · Event-driven pipelines</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        Amazon SQS for Data Engineers: Queues, Retries &amp; a Buffer for S3 Events
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Week 4 · Day 1 · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        Before any AWS words, picture a busy restaurant kitchen. A waiter writes an order on a ticket and clips it to a rail. A cook takes the next ticket, cooks the dish, and spikes the ticket when it is done. That kitchen is the whole lesson. Every section today comes back to it.
+      </p>
+
+      <div class="mt-10 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6" aria-label="Restaurant kitchen picture">
+        <p class="text-xs uppercase tracking-wide text-zinc-500 mb-4">The kitchen picture</p>
+        <div class="flow">
+          <div class="flow-box rounded-xl border border-zinc-700 bg-zinc-950/70 p-4">
+            <p class="text-2xl" aria-hidden="true">🧾</p>
+            <p class="font-semibold text-white mt-1">Waiter writes a ticket</p>
+            <p class="text-xs text-zinc-400 mt-1">"Table 4: one dosa." The ticket is small. It is not the food.</p>
+          </div>
+          <div class="flow-arrow" aria-hidden="true"></div>
+          <div class="flow-box rounded-xl border border-amber-500/40 bg-amber-950/20 p-4">
+            <p class="text-2xl" aria-hidden="true">📌</p>
+            <p class="font-semibold text-white mt-1">Ticket waits on the rail</p>
+            <div class="mt-2 flex flex-wrap gap-1"><span class="ticket">T4 dosa</span><span class="ticket">T7 idli</span><span class="ticket">T2 tea</span></div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true"></div>
+          <div class="flow-box rounded-xl border border-sky-500/40 bg-sky-950/20 p-4">
+            <p class="text-2xl" aria-hidden="true">👩‍🍳</p>
+            <p class="font-semibold text-white mt-1">Cook takes one ticket</p>
+            <p class="text-xs text-zinc-400 mt-1">While she holds it, no other cook makes the same dish.</p>
+          </div>
+          <div class="flow-arrow" aria-hidden="true"></div>
+          <div class="flow-box rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-4">
+            <p class="text-2xl" aria-hidden="true">✅</p>
+            <p class="font-semibold text-white mt-1">Dish done, ticket spiked</p>
+            <p class="text-xs text-zinc-400 mt-1">A spiked ticket is finished. Nobody cooks it again.</p>
+          </div>
+        </div>
+        <div class="mt-4 rounded-xl border border-rose-500/30 bg-rose-950/20 p-4 text-sm text-zinc-300">
+          <span class="font-semibold text-rose-300">And when it keeps going wrong:</span> if a dish fails three times, the ticket goes to the manager's tray so the kitchen keeps moving and someone can look at it later.
+        </div>
+        <div class="mt-5 overflow-x-auto rounded-xl border border-zinc-700">
+          <table class="data-tbl">
+            <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Kitchen word on the left, AWS word on the right. Keep this table in your head all day.</caption>
+            <thead>
+              <tr><th scope="col">In the kitchen</th><th scope="col">In Amazon SQS</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Order ticket</td><td>A <strong class="text-zinc-100">message</strong></td></tr>
+              <tr><td>Ticket rail</td><td>A <strong class="text-zinc-100">queue</strong></td></tr>
+              <tr><td>Cook</td><td>A <strong class="text-zinc-100">consumer</strong>, such as a Lambda function or a Glue job</td></tr>
+              <tr><td>Cook holding a ticket</td><td>The <strong class="text-zinc-100">visibility timeout</strong></td></tr>
+              <tr><td>Spiking the ticket</td><td><code class="font-mono text-zinc-200">delete_message</code></td></tr>
+              <tr><td>Manager's tray</td><td>The <strong class="text-zinc-100">dead-letter queue (DLQ)</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="queue" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">1 · What a queue is</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">A queue holds notes until a worker is ready</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In plain words:</strong> one program leaves a short note, and another program picks it up later. The two programs never have to be awake at the same time.
+      </p>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In the kitchen:</strong> the waiter does not stand next to the cook and wait. He clips the ticket and goes back to the tables.
+      </p>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">The most common beginner mistake:</strong> thinking the file goes into the queue. It does not. A 2 GB CSV stays in the S3 bucket. The note in the queue only says which bucket and which key arrived, the way a ticket names the dish but does not contain it.
+      </p>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-2">
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <p class="text-xs uppercase tracking-wide text-zinc-500">Stays in S3</p>
+          <p class="font-mono text-sm text-zinc-200 mt-2">workspace/&lt;userid&gt;/raw/sample.csv</p>
+          <p class="text-xs text-zinc-400 mt-2">The real data. Could be bytes or gigabytes.</p>
+        </div>
+        <div class="rounded-xl border border-amber-500/40 bg-amber-950/20 p-5">
+          <p class="text-xs uppercase tracking-wide text-amber-300/80">Goes into the queue</p>
+          <p class="font-mono text-xs text-zinc-200 mt-2 break-all">{"bucket": "aws-de-keystone-datasets", "key": "workspace/&lt;userid&gt;/raw/sample.csv", "size": 24}</p>
+          <p class="text-xs text-zinc-400 mt-2">A small note. The worker reads it, then fetches the file from S3 itself.</p>
+        </div>
+      </div>
+
+      <p class="text-zinc-400 mt-6 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">The AWS name:</strong> Amazon Simple Queue Service, or SQS. It is fully managed, so there are no servers to run. A message waits up to 4 days by default (you can set 1 minute to 14 days) until a consumer deletes it.
+      </p>
+    </div>
+  </section>
+
+  <section id="standard-fifo" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">2 · Standard vs FIFO</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Two kinds of queue: fast and loose, or strict and in order</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In plain words:</strong> you choose the queue type when you create it, and you cannot switch later. Pick by asking one question: does the order of messages matter, and can my worker handle the same message twice?
+      </p>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-2">
+        <article class="rounded-2xl border border-violet-500/30 bg-violet-950/15 p-6">
+          <p class="text-2xl" aria-hidden="true">🍔</p>
+          <h3 class="text-lg font-semibold text-white mt-1">Standard queue: the busy food court</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Many counters serve at once, so it is very fast. Sometimes two counters both shout your number, and the person who ordered second can get food first.</p>
+          <ul class="mt-4 space-y-2 text-sm text-zinc-300">
+            <li>✔ Almost unlimited throughput</li>
+            <li>⚠ <strong>At-least-once</strong> delivery: a message can arrive twice</li>
+            <li>⚠ <strong>Best-effort</strong> ordering: order is not promised</li>
+          </ul>
+          <p class="text-xs text-zinc-500 mt-4">Use it for S3 file events, log lines, and any job you can safely run twice.</p>
+        </article>
+        <article class="rounded-2xl border border-sky-500/30 bg-sky-950/15 p-6">
+          <p class="text-2xl" aria-hidden="true">🏦</p>
+          <h3 class="text-lg font-semibold text-white mt-1">FIFO queue: the bank token line</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">You take token 41, and 41 is called before 42. Every time. A token is never called twice. The line moves slower than the food court.</p>
+          <ul class="mt-4 space-y-2 text-sm text-zinc-300">
+            <li>✔ Strict order inside a <strong>message group</strong></li>
+            <li>✔ Duplicates removed within a 5-minute window</li>
+            <li>⚠ 300 API calls per second by default, 3,000 messages per second with batching; high-throughput FIFO goes higher</li>
+          </ul>
+          <p class="text-xs text-zinc-500 mt-4">Use it for bank transactions, inventory changes, and change-data-capture rows for one record. The name must end in <code class="font-mono">.fifo</code>.</p>
+        </article>
+      </div>
+
+      <div class="mt-6 rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+        <h3 class="font-semibold text-white">One new term: message group id</h3>
+        <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Picture a bank with a separate token line for each customer. Customer A's tokens stay in order, and customer B's tokens stay in order, but A and B move at the same time. In a FIFO queue you set <code class="font-mono text-zinc-200">MessageGroupId</code> on each message, for example the customer id. Order is promised inside one group, and different groups are processed in parallel.</p>
+        <div class="mt-4 grid gap-3 sm:grid-cols-2">
+          <div class="rounded-lg border border-zinc-800 bg-black/40 p-3">
+            <p class="text-xs text-zinc-500">Group <span class="font-mono text-zinc-300">customer-A</span></p>
+            <div class="mt-2 flex flex-wrap gap-1"><span class="ticket">A1 open</span><span class="ticket">A2 deposit</span><span class="ticket">A3 withdraw</span></div>
+          </div>
+          <div class="rounded-lg border border-zinc-800 bg-black/40 p-3">
+            <p class="text-xs text-zinc-500">Group <span class="font-mono text-zinc-300">customer-B</span></p>
+            <div class="mt-2 flex flex-wrap gap-1"><span class="ticket">B1 open</span><span class="ticket">B2 deposit</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-6 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">The short facts, side by side.</caption>
+          <thead>
+            <tr><th scope="col"></th><th scope="col">Standard</th><th scope="col">FIFO</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="font-semibold text-zinc-100">Order</td><td>Best effort</td><td>Strict, per message group</td></tr>
+            <tr><td class="font-semibold text-zinc-100">Duplicates</td><td>Possible</td><td>Removed within 5 minutes</td></tr>
+            <tr><td class="font-semibold text-zinc-100">Speed</td><td>Nearly unlimited</td><td>300 calls/s, 3,000 msgs/s batched, more with high throughput</td></tr>
+            <tr><td class="font-semibold text-zinc-100">S3 event target?</td><td>Yes</td><td>No. S3 notifications cannot send to a FIFO queue.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="pipeline" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-teal-300/90">3 · SQS in a data pipeline</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Where the queue sits: between the raw upload and the next job</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In plain words:</strong> a file lands in the raw prefix, S3 drops a note into the queue, and a worker turns that file into curated data. In Week 3 Day 5 you saw S3 event notifications. This is where those events usually go.
+      </p>
+
+      <div class="mt-8 flow" aria-label="S3 to SQS to worker diagram">
+        <div class="flow-box rounded-xl border border-teal-500/40 bg-teal-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-teal-300/80">1 · S3 raw</p>
+          <p class="font-semibold text-white mt-1">File lands</p>
+          <p class="font-mono text-[11px] text-zinc-400 mt-1 break-all">raw/orders/2026-12-08.csv</p>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-amber-500/40 bg-amber-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-amber-300/80">2 · SQS queue</p>
+          <p class="font-semibold text-white mt-1">Note waits</p>
+          <p class="text-[11px] text-zinc-400 mt-1">Event JSON: bucket, key, size</p>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-sky-500/40 bg-sky-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-sky-300/80">3 · Worker</p>
+          <p class="font-semibold text-white mt-1">Lambda or Glue job</p>
+          <p class="text-[11px] text-zinc-400 mt-1">Reads the key, cleans the file</p>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-emerald-300/80">4 · S3 curated</p>
+          <p class="font-semibold text-white mt-1">Clean output</p>
+          <p class="font-mono text-[11px] text-zinc-400 mt-1 break-all">curated/orders/…parquet</p>
+        </div>
+      </div>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-3">
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white text-sm">One rule, one target</h3>
+          <p class="text-xs text-zinc-400 mt-2 leading-relaxed">A single S3 notification rule sends to one destination. To feed several jobs from one event, send it to SNS or EventBridge and fan out from there.</p>
+        </div>
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white text-sm">The queue must allow S3</h3>
+          <p class="text-xs text-zinc-400 mt-2 leading-relaxed">The queue's access policy has to let <code class="font-mono">s3.amazonaws.com</code> call <code class="font-mono">SendMessage</code> for that bucket. Without it, S3 refuses to save the notification rule.</p>
+        </div>
+        <div class="rounded-xl border border-teal-500/40 bg-teal-950/20 p-5">
+          <h3 class="font-semibold text-white text-sm">One new term: idempotent</h3>
+          <p class="text-xs text-zinc-400 mt-2 leading-relaxed">Running the job twice gives the same result as running it once. A Standard queue can deliver the same note twice, so the worker should overwrite <code class="font-mono">curated/…/2026-12-08.parquet</code>, not append a second copy.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="visibility" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-sky-300/90">4 · Visibility timeout</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Visibility timeout, step by step</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In plain words:</strong> reading a message does not remove it. SQS only hides it for a while. If the worker deletes it in time, it is gone. If not, it comes back for another try.
+      </p>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In the kitchen:</strong> a cook takes a ticket off the rail and holds it. If she finishes, she spikes it. If she walks out halfway, the ticket goes back on the rail after a while so another cook can make the dish.
+      </p>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">The AWS name:</strong> that hiding time is the <strong class="text-zinc-200">visibility timeout</strong>. The default is 30 seconds, and the maximum is 12 hours. Each time a message is taken, its <strong class="text-zinc-200">receive count</strong> goes up by one.
+      </p>
+
+      <div class="mt-8 rounded-2xl border border-sky-500/30 bg-zinc-950/70 p-5 sm:p-6" id="stepper">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Choose a path">
+            <button type="button" class="path-btn is-on px-3 py-1.5 rounded-lg border border-zinc-600 text-xs text-zinc-300" data-path="ok">Path A: the job succeeds</button>
+            <button type="button" class="path-btn px-3 py-1.5 rounded-lg border border-zinc-600 text-xs text-zinc-300" data-path="fail">Path B: the worker keeps crashing</button>
+          </div>
+          <p class="text-xs text-zinc-500 font-mono" id="step-count">Step 1 of 4</p>
+        </div>
+
+        <div class="mt-5 grid gap-3 grid-cols-2 lg:grid-cols-4">
+          <div class="lane rounded-xl border border-zinc-700 bg-zinc-900/50 p-3" data-lane="queue">
+            <p class="text-xs font-semibold text-zinc-300">On the rail</p>
+            <p class="text-[11px] text-zinc-500">Visible: any worker can take it</p>
+            <div class="lane-slot mt-3"></div>
+          </div>
+          <div class="lane rounded-xl border border-zinc-700 bg-zinc-900/50 p-3" data-lane="taken">
+            <p class="text-xs font-semibold text-zinc-300">Taken by a worker</p>
+            <p class="text-[11px] text-zinc-500">Hidden from everyone else</p>
+            <div class="lane-slot mt-3"></div>
+          </div>
+          <div class="lane rounded-xl border border-zinc-700 bg-zinc-900/50 p-3" data-lane="deleted">
+            <p class="text-xs font-semibold text-zinc-300">Deleted</p>
+            <p class="text-[11px] text-zinc-500">Spiked: finished for good</p>
+            <div class="lane-slot mt-3"></div>
+          </div>
+          <div class="lane lane-dlq rounded-xl border border-zinc-700 bg-zinc-900/50 p-3" data-lane="dlq">
+            <p class="text-xs font-semibold text-zinc-300">Dead-letter queue</p>
+            <p class="text-[11px] text-zinc-500">The manager's tray</p>
+            <div class="lane-slot mt-3"></div>
+          </div>
+        </div>
+
+        <div class="mt-4 grid gap-3 sm:grid-cols-2">
+          <div class="rounded-lg border border-zinc-800 bg-black/40 px-4 py-2 text-xs text-zinc-400">Receive count: <span id="recv-count" class="font-mono text-amber-200 text-sm">0</span></div>
+          <div class="rounded-lg border border-zinc-800 bg-black/40 px-4 py-2 text-xs text-zinc-400">Visibility timer: <span id="vis-timer" class="font-mono text-sky-200 text-sm">not running</span></div>
+        </div>
+
+        <p id="step-text" class="mt-4 text-sm text-zinc-200 leading-relaxed min-h-[3rem]" aria-live="polite"></p>
+
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button type="button" id="step-back" class="step-btn px-3 py-1.5 rounded-lg border border-zinc-600 text-xs text-zinc-300 hover:text-white">← Back</button>
+          <button type="button" id="step-next" class="step-btn px-3 py-1.5 rounded-lg border border-sky-500/60 bg-sky-500/15 text-xs text-sky-200 hover:text-white">Next step →</button>
+          <button type="button" id="step-reset" class="step-btn px-3 py-1.5 rounded-lg border border-zinc-700 text-xs text-zinc-400 hover:text-white">Reset</button>
+        </div>
+      </div>
+
+      <p class="mt-6 text-sm text-zinc-300 rounded-lg border border-sky-500/30 bg-sky-950/20 px-4 py-3 max-w-4xl"><strong class="text-sky-300">Rule of thumb:</strong> set the visibility timeout longer than the slowest normal run of your worker. Too short, and a second worker starts the same file while the first is still busy.</p>
+    </div>
+  </section>
+
+  <section id="long-polling" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-cyan-300/90">5 · Long polling</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Long polling: wait at the door instead of knocking all day</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In plain words:</strong> a worker asks the queue "anything for me?" with <code class="font-mono text-zinc-200">receive_message</code>. You pay for every ask, even when the answer is "nothing".
+      </p>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-2">
+        <article class="rounded-2xl border border-zinc-700 bg-zinc-950/60 p-6">
+          <p class="text-2xl" aria-hidden="true">🚪✊✊✊</p>
+          <h3 class="text-lg font-semibold text-white mt-1">Short polling</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Knock, nobody home, walk away, come back, knock again. The call returns at once, even when the queue is empty. Many empty calls, a bigger bill.</p>
+          <p class="font-mono text-xs text-zinc-500 mt-4">WaitTimeSeconds=0 (the default)</p>
+        </article>
+        <article class="rounded-2xl border border-cyan-500/40 bg-cyan-950/15 p-6">
+          <p class="text-2xl" aria-hidden="true">🚪🪑</p>
+          <h3 class="text-lg font-semibold text-white mt-1">Long polling</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Knock once and wait at the door. The call stays open up to 20 seconds and returns the moment a message arrives. Fewer empty calls, a lower bill, and no extra delay.</p>
+          <p class="font-mono text-xs text-cyan-200 mt-4">WaitTimeSeconds=20 (the maximum)</p>
+        </article>
+      </div>
+      <p class="text-zinc-400 mt-6 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">The AWS name:</strong> set <code class="font-mono text-zinc-200">WaitTimeSeconds</code> on each receive call, or set <code class="font-mono text-zinc-200">ReceiveMessageWaitTimeSeconds</code> on the queue so every receive waits by default. Lambda already uses long polling for you.
+      </p>
+    </div>
+  </section>
+
+  <section id="dlq" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-rose-300/90">6 · Dead-letter queue and retries</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">The dead-letter queue: a holding tray for messages that keep failing</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In plain words:</strong> some messages fail every time, for example a CSV with a broken header. Without a limit, that one message comes back forever and wastes workers.
+      </p>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In the kitchen:</strong> after three burnt attempts, the ticket goes to the manager's tray. The cooks keep serving everyone else.
+      </p>
+
+      <div class="mt-8 flow" aria-label="Dead-letter queue diagram">
+        <div class="flow-box rounded-xl border border-zinc-700 bg-zinc-950/60 p-4 text-center">
+          <p class="text-xs text-zinc-500">Receive 1</p><p class="text-rose-300 font-semibold mt-1">✖ failed</p>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-zinc-700 bg-zinc-950/60 p-4 text-center">
+          <p class="text-xs text-zinc-500">Receive 2</p><p class="text-rose-300 font-semibold mt-1">✖ failed</p>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-zinc-700 bg-zinc-950/60 p-4 text-center">
+          <p class="text-xs text-zinc-500">Receive 3</p><p class="text-rose-300 font-semibold mt-1">✖ failed</p>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-rose-500/50 bg-rose-950/25 p-4 text-center">
+          <p class="text-xs text-rose-300/80">maxReceiveCount = 3 reached</p><p class="text-white font-semibold mt-1">Moved to the DLQ</p>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-4 text-center">
+          <p class="text-xs text-emerald-300/80">After the bug is fixed</p><p class="text-white font-semibold mt-1">Redrive back</p>
+        </div>
+      </div>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-2">
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white text-sm">The AWS name: redrive policy</h3>
+          <p class="text-xs text-zinc-400 mt-2 leading-relaxed">The DLQ is an ordinary queue. You attach a <code class="font-mono">RedrivePolicy</code> to the main queue that names the DLQ and a <code class="font-mono">maxReceiveCount</code>. When a message has been received that many times without a delete, SQS moves it. A FIFO queue needs a FIFO DLQ, and a Standard queue needs a Standard DLQ.</p>
+        </div>
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white text-sm">Redrive: send them back</h3>
+          <p class="text-xs text-zinc-400 mt-2 leading-relaxed">Once the worker is fixed, the console button <em>Start DLQ redrive</em> (API <code class="font-mono">StartMessageMoveTask</code>) moves messages back to the main queue for another try.</p>
+        </div>
+      </div>
+      <p class="mt-6 text-sm text-zinc-300 rounded-lg border border-rose-500/30 bg-rose-950/20 px-4 py-3 max-w-4xl"><strong class="text-rose-300">Say it plainly:</strong> a DLQ is a holding tray, not an automatic fix. Put a CloudWatch alarm on its message count, or nobody will notice the files that never reached curated.</p>
+    </div>
+  </section>
+
+  <section id="lambda" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-orange-300/90">7 · SQS with Lambda</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">SQS with Lambda: AWS does the polling for you</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In plain words:</strong> you do not write a loop that calls <code class="font-mono text-zinc-200">receive_message</code>. Lambda watches the queue, picks up a batch of messages, and calls your function with them. If the function succeeds, Lambda deletes the batch.
+      </p>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In the kitchen:</strong> a head chef grabs a handful of tickets and hands them to a cook. When the queue is busy, more cooks are called in.
+      </p>
+
+      <div class="mt-8 flow" aria-label="SQS to Lambda diagram">
+        <div class="flow-box rounded-xl border border-amber-500/40 bg-amber-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-amber-300/80">SQS queue</p>
+          <div class="mt-2 flex flex-wrap gap-1"><span class="ticket">msg</span><span class="ticket">msg</span><span class="ticket">msg</span><span class="ticket">msg</span></div>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-zinc-700 bg-zinc-950/60 p-4">
+          <p class="text-xs uppercase tracking-wide text-zinc-500">Event source mapping</p>
+          <p class="text-sm text-white mt-1">Long-polls and builds a batch</p>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-orange-500/40 bg-orange-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-orange-300/80">Lambda function</p>
+          <p class="text-sm text-white mt-1">handler(event) gets the batch</p>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-emerald-300/80">Result</p>
+          <p class="text-sm text-white mt-1">Success: batch deleted. Failure: it comes back.</p>
+        </div>
+      </div>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">The four settings worth knowing.</caption>
+          <thead>
+            <tr><th scope="col">Setting</th><th scope="col">What it means</th><th scope="col">Good starting point</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="font-semibold text-zinc-100">Batch size</td><td>How many messages one call gets</td><td>10 (the default for Standard)</td></tr>
+            <tr><td class="font-semibold text-zinc-100">Batch window</td><td>How long to wait to fill a batch</td><td>0 to a few seconds</td></tr>
+            <tr><td class="font-semibold text-zinc-100">ReportBatchItemFailures</td><td>Return only the failed message ids, so only those retry</td><td>Turn it on</td></tr>
+            <tr><td class="font-semibold text-zinc-100">Queue visibility timeout</td><td>Must outlast the function, with room for retries</td><td>At least 6 × the Lambda timeout</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="text-zinc-400 mt-6 max-w-3xl text-sm leading-relaxed">A handler of about ten lines. Read it; we do not deploy it today. Each SQS record's <code class="font-mono text-zinc-200">body</code> is the S3 event JSON, so the key is two levels down.</p>
+      <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="handler">Copy</button>
+        <pre id="handler"></pre>
+      </div>
+      <p class="mt-4 text-sm text-zinc-300 rounded-lg border border-orange-500/30 bg-orange-950/20 px-4 py-3 max-w-4xl"><strong class="text-orange-300">Why six times?</strong> Lambda may retry a throttled or failed batch while the messages are still hidden. If the visibility timeout ends first, the same messages show up again and run twice. Six times the function timeout gives those retries room.</p>
+    </div>
+  </section>
+
+  <section id="buffer" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-lime-300/90">8 · SQS as a buffer</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">A queue as a buffer between pipeline stages</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In plain words:</strong> uploads come in bursts. A queue lets the next stage work at its own steady speed while nothing is lost.
+      </p>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">In the kitchen:</strong> a bus of 50 tourists orders at once. The rail fills up, the cooks keep their normal pace, and every ticket is cooked.
+      </p>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-2">
+        <article class="rounded-2xl border border-rose-500/30 bg-rose-950/15 p-6">
+          <p class="text-xs uppercase tracking-wide text-rose-300/80">Before: no queue</p>
+          <div class="mt-4 space-y-3 text-sm">
+            <div class="rounded-lg border border-zinc-700 bg-black/40 p-3">📂 500 files land in one minute</div>
+            <div class="text-center text-zinc-500" aria-hidden="true">↓ all at once ↓</div>
+            <div class="rounded-lg border border-rose-500/40 bg-rose-950/30 p-3">The loader opens 500 database connections. It hits its limit, calls fail, and those files are skipped.</div>
+          </div>
+        </article>
+        <article class="rounded-2xl border border-lime-500/30 bg-lime-950/10 p-6">
+          <p class="text-xs uppercase tracking-wide text-lime-300/80">After: a queue in between</p>
+          <div class="mt-4 space-y-3 text-sm">
+            <div class="rounded-lg border border-zinc-700 bg-black/40 p-3">📂 500 files land in one minute</div>
+            <div class="text-center text-zinc-500" aria-hidden="true">↓ 500 notes wait ↓</div>
+            <div class="rounded-lg border border-amber-500/40 bg-amber-950/20 p-3">The queue holds them for up to 4 days by default.</div>
+            <div class="text-center text-zinc-500" aria-hidden="true">↓ 10 at a time ↓</div>
+            <div class="rounded-lg border border-lime-500/40 bg-lime-950/20 p-3">The loader works steadily. Failures retry, then go to the DLQ. No file is lost.</div>
+          </div>
+        </article>
+      </div>
+      <p class="text-zinc-400 mt-6 max-w-3xl text-sm leading-relaxed">
+        <strong class="text-zinc-200">The AWS name:</strong> this is called decoupling. With Lambda, cap the speed with <strong class="text-zinc-200">maximum concurrency</strong> on the event source mapping so the database never sees more than, say, 5 workers at once.
+      </p>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-sky-300/90">9 · Hands-on demo</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Demo: send an S3 event to your queue and watch it land in the DLQ</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        One Python script with boto3. It creates your two queues, sends the same JSON body S3 would send when <code class="font-mono text-zinc-200">workspace/&lt;userid&gt;/raw/sample.csv</code> lands, then receives the message three times without deleting it. On the next try, SQS moves it to your DLQ. Change only the gold value: your user id. The queue names follow from it.
+      </p>
+
+      <div class="mt-6 rounded-xl border border-rose-500/40 bg-rose-950/25 px-4 py-3 text-sm text-zinc-200 max-w-4xl">
+        <strong class="text-rose-300">Shared bucket rule:</strong> do not attach an event notification to <code class="font-mono">aws-de-keystone-datasets</code>. A bucket has one notification setup, and a rule you save would replace it for every classmate. This script never calls <code class="font-mono">put_bucket_notification_configuration</code>. It sends a fake S3 event that looks exactly like the real one.
+      </div>
+
+      <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+        <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"><span class="font-mono text-sky-300">Step 1</span> <span class="text-zinc-300">Create <span class="font-mono">&lt;userid&gt;-s3-events-dlq</span>, then read its ARN</span></div>
+        <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"><span class="font-mono text-sky-300">Step 2</span> <span class="text-zinc-300">Create <span class="font-mono">&lt;userid&gt;-s3-events</span> with visibility 5 s and <span class="font-mono">maxReceiveCount</span> 3</span></div>
+        <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"><span class="font-mono text-sky-300">Step 3</span> <span class="text-zinc-300">Send a fake S3 event</span></div>
+        <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"><span class="font-mono text-sky-300">Step 4</span> <span class="text-zinc-300">Receive with a 20-second wait</span></div>
+        <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"><span class="font-mono text-sky-300">Step 5</span> <span class="text-zinc-300">Do not delete; it comes back 5 seconds later</span></div>
+        <div class="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"><span class="font-mono text-sky-300">Step 6</span> <span class="text-zinc-300">After 3 receives, read it from the DLQ</span></div>
+      </div>
+
+      <div class="code-block mt-6 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="demo">Copy</button>
+        <pre id="demo"></pre>
+      </div>
+
+      <div class="mt-6 rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-4">
+        <p class="text-xs uppercase tracking-wide text-emerald-300/90 mb-2">Expected output (takes about 30 seconds)</p>
+        <pre class="plain-out text-emerald-100/90">Queues ready: &lt;userid&gt;-s3-events and &lt;userid&gt;-s3-events-dlq
+Sent: workspace/&lt;userid&gt;/raw/sample.csv
+Receive 1: workspace/&lt;userid&gt;/raw/sample.csv (job failed, not deleted)
+Receive 2: workspace/&lt;userid&gt;/raw/sample.csv (job failed, not deleted)
+Receive 3: workspace/&lt;userid&gt;/raw/sample.csv (job failed, not deleted)
+Main queue messages now: 0
+In DLQ: workspace/&lt;userid&gt;/raw/sample.csv</pre>
+      </div>
+
+      <div class="mt-6 grid gap-4 md:grid-cols-2">
+        <div class="rounded-xl border border-sky-500/30 bg-sky-950/20 p-4 text-sm text-zinc-300">
+          <strong class="text-sky-300">Classroom only:</strong> a 5-second visibility timeout keeps the demo short. A real queue needs a timeout longer than the worker's slowest normal run, or the same file is processed twice.
+        </div>
+        <div class="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-sm text-zinc-300">
+          <strong class="text-amber-300">Access:</strong> the class IAM policy does not include SQS yet, and each student's permissions boundary is already close to the 6,144-byte limit. This lesson does not change IAM. The instructor runs the script on a demo account, or students run it once SQS access is granted. Until then you will see <code class="font-mono">AccessDenied</code> on <code class="font-mono">CreateQueue</code>.
+        </div>
+      </div>
+
+      <h3 class="mt-8 font-semibold text-white">Clean up</h3>
+      <p class="text-sm text-zinc-400 mt-1">Open both queues in the SQS console first if you want to see the message in the DLQ. Then delete them.</p>
+      <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cleanup">Copy</button>
+        <pre id="cleanup"></pre>
+      </div>
+      <p class="mt-4 text-sm text-zinc-300 rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-4 py-3"><strong class="text-emerald-300">Done when:</strong> your output matches the panel above, you can say why the message moved after the third receive, and both queues are deleted.</p>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-4 border-t border-zinc-800 bg-zinc-900/30" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-400/90">10 · Interview prep</span>
+      <h2 class="text-2xl font-bold text-white mt-1">Daily interview prep</h2>
+      <p class="text-sm text-zinc-500 mt-2 max-w-3xl">Answer out loud, then open the card for the model answer and the trap.</p>
+
+      <details class="interview-accordion mt-8 max-w-4xl">
+        <summary>
+          <span class="badge-easy">EASY</span>
+          <span>What is the difference between a Standard and a FIFO SQS queue?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> Standard gives nearly unlimited throughput with at-least-once delivery and best-effort ordering, so a message can arrive twice or out of order. FIFO keeps strict order inside each message group and removes duplicates within a 5-minute window, at 300 API calls per second by default, or 3,000 messages per second with batching. High-throughput FIFO raises that. Choose FIFO only when order or exactly-once processing truly matters.</p>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Saying you would point an S3 event at a FIFO queue to keep files in order. S3 event notifications support Standard queues only.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-easy">EASY</span>
+          <span>What is the visibility timeout, and what happens when it runs out?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> When a consumer receives a message, SQS hides it from other consumers for the visibility timeout, 30 seconds by default and up to 12 hours. If the consumer calls <code class="font-mono">delete_message</code> in time, the message is gone. If not, it becomes visible again and its receive count goes up, so another consumer can retry it.</p>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Saying that receiving a message removes it. Only <code class="font-mono">delete_message</code> removes it.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-medium">MEDIUM</span>
+          <span>How does a message end up in a dead-letter queue, and what do you do once it is there?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> The main queue has a redrive policy naming the DLQ and a <code class="font-mono">maxReceiveCount</code>. Each receive without a delete raises the count. Once it passes the limit, SQS moves the message to the DLQ. Alarm on the DLQ's visible message count, inspect the bodies, fix the bug, then redrive the messages back with <em>Start DLQ redrive</em>.</p>
+          <p><strong class="text-zinc-300">JSON snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-redrive">Copy</button>
+            <pre id="json-redrive"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Treating the DLQ as error handling that fixes itself. Messages sit there until someone redrives or deletes them, and they expire after the DLQ's retention period.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-medium">MEDIUM</span>
+          <span>Orders for each customer must be processed in order, but you have thousands of customers. How does a FIFO message group id help?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> Set <code class="font-mono">MessageGroupId</code> to the customer id. FIFO promises order only inside a group, and different groups are delivered to consumers in parallel. Customer A's events stay in sequence, and thousands of customers still move at the same time. A single shared group id would force everything into one line.</p>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Using one constant group id such as <code class="font-mono">"orders"</code>. That gives global order but only one message in flight at a time.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-hard">HARD</span>
+          <span>Your Lambda has a 2-minute timeout and reads from SQS. Why should the queue's visibility timeout be at least 12 minutes?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> AWS recommends at least six times the function timeout. Lambda may retry a batch after throttling or an error while those messages are still hidden. If the visibility timeout ended at 2 minutes, the messages would reappear and a second invocation would process the same batch. Add the batch window on top, and turn on <code class="font-mono">ReportBatchItemFailures</code> so one bad record does not retry the whole batch.</p>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Setting the visibility timeout equal to the Lambda timeout. It looks tidy and causes duplicate processing under load.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-hard">HARD</span>
+          <span>When would you pick SQS, Kinesis Data Streams, or EventBridge for a data pipeline?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> SQS is a work queue: each message is handled by one consumer and then deleted. It suits file-arrival jobs and buffering. Kinesis Data Streams is an ordered log per shard that several consumers can read independently and replay for up to 365 days. It suits clickstreams and real-time analytics. EventBridge is a router: rules match events by content and send them to many targets. It suits fan-out of S3 or SaaS events, often into SQS.</p>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Saying SQS supports replay or many independent readers. Once a message is deleted it is gone. For replay or multiple readers, use Kinesis.</p>
+        </div>
+      </details>
+
+      <div class="mt-10 max-w-4xl rounded-2xl border border-emerald-500/30 bg-emerald-950/15 p-6">
+        <h3 class="font-semibold text-white">Five words to keep</h3>
+        <dl class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-sm">
+          <div class="rounded-lg border border-zinc-800 bg-black/40 p-3"><dt class="font-semibold text-emerald-300">Message</dt><dd class="text-zinc-400 text-xs mt-1">The ticket: a small note that says which file arrived.</dd></div>
+          <div class="rounded-lg border border-zinc-800 bg-black/40 p-3"><dt class="font-semibold text-emerald-300">Queue</dt><dd class="text-zinc-400 text-xs mt-1">The rail: notes wait here until a worker takes them.</dd></div>
+          <div class="rounded-lg border border-zinc-800 bg-black/40 p-3"><dt class="font-semibold text-emerald-300">Consumer</dt><dd class="text-zinc-400 text-xs mt-1">The cook: the Lambda or job that reads and deletes notes.</dd></div>
+          <div class="rounded-lg border border-zinc-800 bg-black/40 p-3"><dt class="font-semibold text-emerald-300">Visibility timeout</dt><dd class="text-zinc-400 text-xs mt-1">How long a taken note stays hidden before it comes back.</dd></div>
+          <div class="rounded-lg border border-zinc-800 bg-black/40 p-3"><dt class="font-semibold text-emerald-300">DLQ</dt><dd class="text-zinc-400 text-xs mt-1">The manager's tray for notes that failed too many times.</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 4 · Day 1 · Amazon SQS: queues, retries, and a buffer for S3 events ·
+  <a href="../week-03/Day_06_S3_Boto3_End_to_End_Pipeline.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← Week 3 Day 6</a>
+  ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 4 index</a>
+  <p class="mt-2 text-zinc-600">The file stays in S3, the note waits in the queue, and only a delete means the job is done.</p>
+  <p class="mt-2 text-zinc-600">Next: <a href="Day_02_Lambda_Architecture_Triggers_and_Python.html" class="text-emerald-400 hover:text-emerald-300">Day 2 — AWS Lambda architecture, triggers, and Python handlers</a>.</p>
+</footer>
+
+<script>
+(function () {
+  const DEMO = [
+    'import json',
+    'import boto3',
+    '',
+    'USERID = "abhila"',
+    'REGION = "ap-south-1"',
+    'QUEUE = USERID + "-s3-events"',
+    'DLQ = USERID + "-s3-events-dlq"',
+    '',
+    'sqs = boto3.client("sqs", region_name=REGION)',
+    '',
+    '# --- 1. Create the dead-letter queue first, and read its ARN ---',
+    'dlq_url = sqs.create_queue(QueueName=DLQ)["QueueUrl"]',
+    'dlq_arn = sqs.get_queue_attributes(',
+    '    QueueUrl=dlq_url, AttributeNames=["QueueArn"]',
+    ')["Attributes"]["QueueArn"]',
+    '',
+    '# --- 2. Create the main queue: hide a taken message for 5 seconds, give up after 3 receives ---',
+    'queue_url = sqs.create_queue(',
+    '    QueueName=QUEUE,',
+    '    Attributes={',
+    '        "VisibilityTimeout": "5",',
+    '        "RedrivePolicy": json.dumps({"deadLetterTargetArn": dlq_arn, "maxReceiveCount": "3"}),',
+    '    },',
+    ')["QueueUrl"]',
+    'print("Queues ready:", QUEUE, "and", DLQ)',
+    '',
+    '# --- 3. Send the note S3 would send when a file lands. No bucket notification is created. ---',
+    'key = "workspace/" + USERID + "/raw/sample.csv"',
+    'event = {',
+    '    "Records": [',
+    '        {',
+    '            "eventSource": "aws:s3",',
+    '            "eventName": "ObjectCreated:Put",',
+    '            "awsRegion": REGION,',
+    '            "s3": {',
+    '                "bucket": {"name": "aws-de-keystone-datasets"},',
+    '                "object": {"key": key, "size": 24},',
+    '            },',
+    '        }',
+    '    ]',
+    '}',
+    'sqs.send_message(QueueUrl=queue_url, MessageBody=json.dumps(event))',
+    'print("Sent:", key)',
+    '',
+    '# --- 4 and 5. Receive it three times with long polling, and never delete it, as if the job keeps failing ---',
+    'for attempt in range(3):',
+    '    reply = sqs.receive_message(',
+    '        QueueUrl=queue_url,',
+    '        WaitTimeSeconds=20,',
+    '        AttributeNames=["ApproximateReceiveCount"],',
+    '    )',
+    '    for msg in reply.get("Messages", []):',
+    '        body = json.loads(msg["Body"])',
+    '        got = body["Records"][0]["s3"]["object"]["key"]',
+    '        count = msg["Attributes"]["ApproximateReceiveCount"]',
+    '        print("Receive " + count + ":", got, "(job failed, not deleted)")',
+    '',
+    '# --- 6. The next receive finds nothing, because SQS moved the message to the DLQ ---',
+    'reply = sqs.receive_message(QueueUrl=queue_url, WaitTimeSeconds=10)',
+    'print("Main queue messages now:", len(reply.get("Messages", [])))',
+    '',
+    'reply = sqs.receive_message(QueueUrl=dlq_url, WaitTimeSeconds=20)',
+    'for msg in reply.get("Messages", []):',
+    '    body = json.loads(msg["Body"])',
+    '    print("In DLQ:", body["Records"][0]["s3"]["object"]["key"])'
+  ].join('\n');
+
+  const CLEANUP = [
+    'import boto3',
+    '',
+    'USERID = "abhila"',
+    'sqs = boto3.client("sqs", region_name="ap-south-1")',
+    '',
+    'for name in [USERID + "-s3-events", USERID + "-s3-events-dlq"]:',
+    '    url = sqs.get_queue_url(QueueName=name)["QueueUrl"]',
+    '    sqs.delete_queue(QueueUrl=url)',
+    '    print("Deleted", name)'
+  ].join('\n');
+
+  const HANDLER = [
+    'import json',
+    '',
+    'def handler(event, context):',
+    '    failures = []',
+    '    for record in event["Records"]:',
+    '        try:',
+    '            s3_event = json.loads(record["body"])',
+    '            key = s3_event["Records"][0]["s3"]["object"]["key"]',
+    '            print("Processing", key)',
+    '        except Exception:',
+    '            failures.append({"itemIdentifier": record["messageId"]})',
+    '    return {"batchItemFailures": failures}'
+  ].join('\n');
+
+  const JSON_REDRIVE = `{
+  "RedrivePolicy": {
+    "deadLetterTargetArn": "arn:aws:sqs:ap-south-1:<account-id>:orders-dlq",
+    "maxReceiveCount": 3
+  }
+}`;
+
+  const MARKS = ['-s3-events-dlq', '-s3-events', 'abhila'];
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  const markRe = new RegExp(MARKS.map((w) => escapeHtml(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+
+  function highlightPy(raw, marks) {
+    const html = escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (chunk) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(chunk); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + (marks ? m.replace(markRe, '<span class="var">$&</span>') : m) + '</span>'));
+      t = t.replace(/#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/\b(?:True|False|None)\b/g, '<span class="tok-bool">$&</span>');
+      t = t.replace(/\b(?:and|as|break|class|continue|def|del|elif|else|except|finally|for|from|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield|if)\b/g, '<span class="tok-cmd">$&</span>');
+      slots.forEach((chunk, i) => { t = t.split('\u0000' + i + '\u0000').join(chunk); });
+      return t;
+    }).join('\n');
+    return html;
+  }
+
+  function highlightJson(raw) {
+    const esc = escapeHtml(raw);
+    return esc.replace(/"(?:\\.|[^"\\])*"(?:\s*:)?|\b(?:true|false|null)\b/g, (m) => {
+      if (m === 'true' || m === 'false' || m === 'null') return '<span class="tok-bool">' + m + '</span>';
+      const colon = m.match(/\s*:$/);
+      if (colon) return '<span class="tok-key">' + m.slice(0, m.length - colon[0].length) + '</span>' + colon[0];
+      return '<span class="tok-str">' + m + '</span>';
+    });
+  }
+
+  function fill(id, raw, lang, marks) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    el.innerHTML = lang === 'json' ? highlightJson(raw) : highlightPy(raw, marks);
+  }
+
+  fill('demo', DEMO, 'py', true);
+  fill('cleanup', CLEANUP, 'py', true);
+  fill('handler', HANDLER, 'py', false);
+  fill('json-redrive', JSON_REDRIVE, 'json');
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = document.getElementById(btn.getAttribute('data-copy-from'));
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      const flash = (label) => {
+        btn.textContent = label;
+        btn.classList.toggle('is-copied', label === 'Copied!');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1400);
+      };
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '0';
+      ta.style.top = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      ta.remove();
+      if (ok) { flash('Copied!'); return; }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash('Copied!')).catch(() => flash('Copy failed'));
+        return;
+      }
+      flash('Copy failed');
+    });
+  });
+
+  const PATHS = {
+    ok: [
+      { lane: 'queue', count: 0, timer: 'not running', text: 'A new message waits on the rail. It is visible, so any worker can take it.' },
+      { lane: 'taken', count: 1, timer: '30 s left', text: 'Worker A calls receive_message. SQS hides the message for 30 seconds, the default visibility timeout. Worker B cannot see it now.' },
+      { lane: 'taken', count: 1, timer: '12 s left', text: 'Worker A reads the file from S3 and writes the curated output, well before the timer ends.' },
+      { lane: 'deleted', count: 1, timer: 'stopped', text: 'Worker A calls delete_message with the receipt handle it got on receive. The message is gone for good. In the kitchen, the ticket is spiked.' }
+    ],
+    fail: [
+      { lane: 'queue', count: 0, timer: 'not running', text: 'A new message waits on the rail. The queue has maxReceiveCount 3.' },
+      { lane: 'taken', count: 1, timer: '30 s left', text: 'Worker A takes it. Receive count is 1. The message is hidden for 30 seconds.' },
+      { lane: 'taken', count: 1, timer: '0 s left', text: 'Worker A crashes halfway. Nobody calls delete_message, and the timer runs out.' },
+      { lane: 'queue', count: 1, timer: 'not running', text: 'The message is visible on the rail again. Nothing was lost; it is waiting for another try.' },
+      { lane: 'taken', count: 2, timer: '30 s left', text: 'Worker B takes it. Receive count goes to 2. It fails too, and the timer runs out again.' },
+      { lane: 'taken', count: 3, timer: '30 s left', text: 'A third worker takes it. Receive count is 3, the limit. It fails once more.' },
+      { lane: 'dlq', count: 3, timer: 'stopped', text: 'The count has reached maxReceiveCount, so on the next receive SQS moves the message to the dead-letter queue instead of handing it to a worker. The manager\u2019s tray now holds it.' }
+    ]
+  };
+
+  let path = 'ok';
+  let step = 0;
+  const lanes = document.querySelectorAll('#stepper .lane');
+  const btnBack = document.getElementById('step-back');
+  const btnNext = document.getElementById('step-next');
+
+  function renderStep() {
+    const steps = PATHS[path];
+    const s = steps[step];
+    lanes.forEach((lane) => {
+      const on = lane.getAttribute('data-lane') === s.lane;
+      lane.classList.toggle('is-active', on);
+      lane.querySelector('.lane-slot').innerHTML = on ? '<span class="ticket">sample.csv event</span>' : '';
+    });
+    document.getElementById('recv-count').textContent = String(s.count);
+    document.getElementById('vis-timer').textContent = s.timer;
+    document.getElementById('step-text').textContent = s.text;
+    document.getElementById('step-count').textContent = 'Step ' + (step + 1) + ' of ' + steps.length;
+    btnBack.disabled = step === 0;
+    btnNext.disabled = step === steps.length - 1;
+  }
+
+  btnNext.addEventListener('click', () => { if (step < PATHS[path].length - 1) { step += 1; renderStep(); } });
+  btnBack.addEventListener('click', () => { if (step > 0) { step -= 1; renderStep(); } });
+  document.getElementById('step-reset').addEventListener('click', () => { step = 0; renderStep(); });
+  document.querySelectorAll('.path-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      path = btn.getAttribute('data-path');
+      step = 0;
+      document.querySelectorAll('.path-btn').forEach((b) => b.classList.toggle('is-on', b === btn));
+      renderStep();
+    });
+  });
+  renderStep();
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) bump(s.id); });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>

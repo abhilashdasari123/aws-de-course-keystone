@@ -240,7 +240,7 @@
           <div class="rounded-lg border border-amber-500/25 bg-black/30 px-3 py-3">
             <dt class="text-[11px] font-mono text-amber-300/90">Bucket</dt>
             <dd class="mt-1 font-mono text-zinc-100">aws-de-keystone-datasets</dd>
-          </div>
+      </div>
         </dl>
         <p class="mt-4 text-sm text-amber-50 leading-relaxed">List <code class="font-mono">workspace/abhila/</code> with your own credentials. Then call <code class="font-mono">AssumeRole</code> on <code class="font-mono">abhila-glue-role</code> and build a new S3 client from the temporary access key, secret, and session token. List that same prefix again.</p>
         <p class="mt-2 text-sm text-amber-100/90 leading-relaxed">Done when the printout shows <code class="font-mono">user/abhila</code>, an <code class="font-mono">ASIA</code> key with an expiration, <code class="font-mono">assumed-role/abhila-glue-role/etl-run</code>, and the same keys a second time.</p>
@@ -267,7 +267,7 @@
               <pre id="json-lab-permission"></pre>
             </div>
           </div>
-        </div>
+      </div>
       </article>
 
       <article class="mt-6 rounded-2xl border border-zinc-800 bg-black/20 p-5 lg:p-6">
@@ -275,9 +275,9 @@
         <h3 class="text-lg font-semibold text-white mt-1">Run the script and decode the four prints</h3>
         <div class="grid lg:grid-cols-2 gap-4 mt-4 items-start">
           <div class="code-block min-w-0 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
-            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-demo">Copy</button>
-            <pre id="py-demo"></pre>
-          </div>
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-demo">Copy</button>
+        <pre id="py-demo"></pre>
+      </div>
           <div class="min-w-0 overflow-x-auto rounded-xl border border-zinc-800">
             <table class="w-full text-sm text-left">
               <thead>
@@ -311,7 +311,7 @@
               </tbody>
             </table>
           </div>
-        </div>
+      </div>
         <p class="mt-4 text-xs text-zinc-400 leading-relaxed"><strong class="text-zinc-300">If time remains.</strong> A student runs the same file. It reads their userid from <code class="font-mono">get_caller_identity</code> and assumes <code class="font-mono">&lt;userid&gt;-glue-role</code>. That role has to exist already. This class does not create it.</p>
       </article>
     </div>

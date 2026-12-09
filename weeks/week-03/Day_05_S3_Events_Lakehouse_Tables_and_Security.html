@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Day 5: S3 event notifications, S3 Tables and Storage Lens, medallion layout, and bucket security.">
+<title>Day 5 — S3 Events, Lakehouse, Tables &amp; Security | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; scroll-padding-top: 7.5rem; }
+  @media (max-width: 720px) { html { scroll-padding-top: 12rem; } }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre {
+    white-space: pre;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    margin: 0;
+    color: #d4d4d8;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+  .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; }
+  .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+  .data-tbl td { font-size: 0.78rem; }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+  details.interview-accordion > summary {
+    padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+    display: flex; align-items: flex-start; gap: 0.75rem;
+  }
+  details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+  details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+  details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+  .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+  .badge-medium { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(69 26 3 / 0.5); color: rgb(251 191 36); border: 1px solid rgb(245 158 11 / 0.4); flex-shrink: 0; }
+  .badge-hard { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(76 5 25 / 0.45); color: rgb(251 113 133); border: 1px solid rgb(244 63 94 / 0.4); flex-shrink: 0; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 3 day list">
+          Week 3 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">5</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../../index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="Day_04_S3_Architecture_Storage_Classes_and_Lifecycle.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Prev: S3 Day 1</a>
+      <a href="#events" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">Event Notifications</a>
+      <a href="#tables-lens" class="px-2.5 py-1.5 rounded-md text-teal-300/90 hover:text-white hover:bg-teal-500/10 whitespace-nowrap">S3 Tables &amp; Storage Lens</a>
+      <a href="#lakehouse-design" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">Data Lake Patterns</a>
+      <a href="#security" class="px-2.5 py-1.5 rounded-md text-rose-300/90 hover:text-white hover:bg-rose-500/10 whitespace-nowrap">S3 Security</a>
+      <a href="#labs" class="px-2.5 py-1.5 rounded-md text-sky-300/90 hover:text-white hover:bg-sky-500/10 whitespace-nowrap">Hands-On Lab</a>
+      <a href="#interview" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Interview Prep</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,212,191,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(244,63,94,0.08),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">Section 6 · Amazon S3 · Capstone Session</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        S3 Event Notifications, S3 Tables &amp; Storage Lens, Data Lake Design &amp; Security
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Week 3 · Day 5 · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        A data lake is not a bucket you remember to scan. A data engineer makes the arrival of an object start the next job, lays raw, curated, and analytics prefixes so Athena and Spark skip what they do not need, and locks the bucket so a public ACL or a plain HTTP call cannot undo that work.
+      </p>
+    </div>
+  </section>
+
+  <section id="events" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">1 · Event notifications</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">S3 event notifications — pipelines that start when the object lands</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        S3 can emit an event when an object is created or removed. The payload names the bucket, the object key, the size, and the ETag.
+        Nothing polls the prefix. <code class="font-mono text-zinc-200">s3:ObjectCreated:*</code> covers Put, Post, Copy, and the completion of a multipart upload.
+        <code class="font-mono text-zinc-200">s3:ObjectRemoved:*</code> covers a delete and a delete marker.
+        A notification rule has one direct target: Lambda, SQS, or SNS. EventBridge is turned on for the bucket separately, and its rules do the filtering after that.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-violet-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/s3_day05_event_notifications.png" alt="Event-Driven Ingestion: Amazon S3 Event Notifications" class="w-full h-auto block" width="1024" height="571" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">A new object under <span class="font-mono">raw/orders/</span> emits <span class="font-mono">s3:ObjectCreated:Put</span>. One rule delivers that event to one target. EventBridge is the path when the filter is more than a prefix and a suffix. The red bar is the loop: a Lambda that writes back into the same prefix fires itself again.</figcaption>
+      </figure>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Four places an S3 event can go. Pick the one that matches the failure mode, not the one that is nearest in the console.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Destination</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What it does</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">When a data engineer picks it</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-semibold text-zinc-100">Amazon SQS</td>
+              <td>A queue holds the event until a consumer deletes it.</td>
+              <td>The landing zone spikes. The queue absorbs the burst, and workers scale behind it. This is the resilient default for high-volume ingestion.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">AWS Lambda</td>
+              <td>S3 invokes a function with the event. The function must finish inside its timeout and memory.</td>
+              <td>A small check: schema, file name, or a move of a modest object. Not the place to compact a 500 GB prefix.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Amazon SNS</td>
+              <td>One event is published to many subscribers.</td>
+              <td>Several teams each need their own queue or email from the same landing. SNS fans out. Each subscriber then owns its retries.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Amazon EventBridge</td>
+              <td>The bucket sends events to the event bus. Rules match on JSON fields and start a target.</td>
+              <td>You need more than a prefix filter: key pattern, size, or a Step Functions state machine. Also the path for cross-account routing.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mt-8 rounded-xl border border-rose-500/40 bg-rose-950/30 px-5 py-4">
+        <p class="text-[11px] font-mono text-rose-300">Infinite loop</p>
+        <p class="text-sm text-zinc-200 mt-2 leading-relaxed">
+          Do not write the Lambda output back into the prefix that fired the event.
+          A function triggered by <code class="font-mono">raw/orders/</code> that saves <code class="font-mono">raw/orders/cleaned.parquet</code> creates another <code class="font-mono">ObjectCreated</code>, which invokes the function again.
+          Write to a different prefix, such as <code class="font-mono">curated/</code>, or to another bucket.
+          Add a prefix filter, and a suffix filter when only one file type should start the job.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="tables-lens" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-teal-300/90">2 · Tables and Storage Lens</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">S3 Tables and S3 Storage Lens</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        These are two different products. S3 Tables is a managed Apache Iceberg store: the table bucket holds the data and S3 runs compaction for you.
+        S3 Storage Lens does not store your rows. It is the dashboard that shows how the whole organization uses buckets, prefixes, and requests.
+        The training bucket <code class="font-mono text-zinc-200">aws-de-keystone-datasets</code> is a general-purpose bucket. A table bucket has its own ARN shape, <code class="font-mono text-zinc-200">arn:aws:s3tables:</code>.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-teal-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/s3_day05_tables_and_storage_lens.png" alt="Modern S3 Analytics and Visibility: S3 Tables vs S3 Storage Lens" class="w-full h-auto block" width="1024" height="571" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">Left is a table bucket: Iceberg, compaction, snapshot expiry, and removal of files no snapshot still references. Right is Storage Lens: cold prefixes, incomplete multipart bytes, and noncurrent versions. AWS publishes “up to 3× query throughput and 10× transactions per second” against Iceberg you operate yourself on a general-purpose bucket. Treat that as their comparison, then measure your own query.</figcaption>
+      </figure>
+
+      <div class="grid lg:grid-cols-2 gap-4 mt-8">
+        <article class="rounded-xl border border-teal-500/30 bg-black/30 p-5">
+          <p class="text-[11px] font-mono text-teal-300">Amazon S3 Tables</p>
+          <ul class="mt-3 space-y-2 text-sm text-zinc-300 leading-relaxed list-disc pl-5">
+            <li>A table bucket is purpose-built for Iceberg tables. It is not a rename of <code class="font-mono">aws-de-keystone-datasets</code>.</li>
+            <li>Writers get Iceberg’s ACID commits: readers see a snapshot, not a half-written file list.</li>
+            <li>S3 compacts small Parquet files in the background, expires old snapshots, and deletes data files no snapshot references.</li>
+            <li>You still choose the partition columns. Compaction does not fix a prefix per <code class="font-mono">user_id</code>.</li>
+          </ul>
+        </article>
+        <article class="rounded-xl border border-violet-500/30 bg-black/30 p-5">
+          <p class="text-[11px] font-mono text-violet-300">Amazon S3 Storage Lens</p>
+          <p class="text-sm text-zinc-300 mt-3 leading-relaxed">The default dashboard rolls up storage and requests across accounts, Regions, and prefixes. It updates daily. The free metrics are enough to start. Advanced metrics and recommendations are the paid tier. Three numbers a data engineer checks first:</p>
+          <ol class="mt-3 space-y-2 text-sm text-zinc-300 leading-relaxed list-decimal pl-5">
+            <li><strong class="text-zinc-100">Cold prefixes.</strong> Bytes nobody has read. Those are lifecycle candidates, not a reason to keep Standard.</li>
+            <li><strong class="text-zinc-100">Incomplete multipart upload bytes.</strong> Failed Spark and Python uploads that a normal list does not show, and that still bill.</li>
+            <li><strong class="text-zinc-100">Noncurrent version storage.</strong> Versioning left on without an expiry. Old versions accumulate after every overwrite.</li>
+          </ol>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="lakehouse-design" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">3 · Lake layout</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Data lake design and partitioning on S3</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Medallion layout is three prefixes with different promises. Bronze keeps the source bytes. Silver is the cleaned table you trust. Gold is the aggregate a dashboard reads.
+        On the training bucket those prefixes sit under <code class="font-mono text-zinc-200">workspace/&lt;userid&gt;/</code>. The slide uses a bucket named <code class="font-mono text-zinc-200">lakehouse</code> for the same idea.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-amber-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/s3_day05_data_lake_design_patterns.png" alt="Medallion Data Lake Architecture and Partitioning on S3" class="w-full h-auto block" width="1024" height="571" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">Bronze is append-only source files. Silver is deduplicated Parquet or Iceberg, aimed at 128 MB–512 MB objects. Gold is the business aggregate. The Hive key <span class="font-mono">year=2026/month=12/day=04/</span> lets Athena and Spark skip every other day. A filter on one month skips the other months. It does not skip 95% of every query.</figcaption>
+      </figure>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">What each zone is allowed to contain. Do not clean data in place inside Bronze.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Zone</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Prefix</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What lands there</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Who reads it</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-semibold text-amber-200">Bronze / raw</td>
+              <td class="font-mono text-xs">raw/</td>
+              <td>The original JSON, CSV, or CDC file. Append only. You can replay a bad Silver job from here.</td>
+              <td>Ingest and the curate job. Not the dashboard.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-violet-200">Silver / curated</td>
+              <td class="font-mono text-xs">curated/</td>
+              <td>Deduplicated, schema-checked Parquet or Iceberg. Snappy or Zstd. Target object size 128 MB–512 MB.</td>
+              <td>Athena, Spark, and the Gold job.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-teal-200">Gold / analytics</td>
+              <td class="font-mono text-xs">analytics/</td>
+              <td>Business aggregates and star-schema facts, already at the grain the report uses.</td>
+              <td>Athena, Redshift Spectrum, and BI.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-4 mt-8">
+        <article class="rounded-xl border border-rose-500/35 bg-rose-950/20 p-5">
+          <p class="text-[11px] font-mono text-rose-300">The small-file problem</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">A hundred thousand objects of 50 KB make Athena and Spark spend the planning time listing keys and opening files. The bytes are not the cost. The file count is. Compact into Parquet objects of 128 MB–512 MB before the curated prefix is what analysts query. S3 Tables will compact inside a table bucket. A general-purpose prefix will not.</p>
+        </article>
+        <article class="rounded-xl border border-amber-500/35 bg-amber-950/20 p-5">
+          <p class="text-[11px] font-mono text-amber-300">Do not partition on a high-cardinality key</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed"><code class="font-mono">user_id=</code> or <code class="font-mono">order_id=</code> creates a prefix per value and a pile of tiny files. Partition on columns you filter and that stay coarse: <code class="font-mono">year=</code>, <code class="font-mono">month=</code>, <code class="font-mono">day=</code>. Put the user id in the Parquet column, not in the key path.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="security" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-rose-300/90">4 · Security</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">S3 security — access control and encryption</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Day 1 and Day 2 were the identity side. This section is the bucket side.
+        An identity policy and a bucket policy both have to allow a call. Block Public Access is the switch in front of both.
+        Keep it on for a data lake.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-rose-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/s3_day05_security_defense_in_depth.png" alt="Amazon S3 Security: Access Control and Encryption" class="w-full h-auto block" width="1024" height="571" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">Block Public Access stays on. IAM policies attach to users and roles. The bucket policy attaches to the bucket and is where cross-account access and the HTTPS deny belong. ACLs are off when Object Ownership is Bucket owner enforced. The HTTPS guardrail is a Deny when <span class="font-mono">aws:SecureTransport</span> is false, not a condition that requires the value true on an Allow.</figcaption>
+      </figure>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Three access mechanisms. A new data lake uses the first two. It does not turn ACLs back on.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Control</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Attached to</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Use it for</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-semibold text-zinc-100">IAM policy</td>
+              <td>A user, group, or role in your account</td>
+              <td>What that identity may do. The policy simulator evaluates this, and the permissions boundary. It does not evaluate the bucket policy.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Bucket policy</td>
+              <td>The bucket</td>
+              <td>Cross-account access, and conditions on every caller: HTTPS, encryption header, or a source VPC. A live request still reads this document.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">ACL</td>
+              <td>An object or the bucket, in the old model</td>
+              <td>Leave them disabled. Object Ownership set to Bucket owner enforced means the bucket owner owns every object and ACLs are off. That is the current default for new buckets.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-4 mt-8">
+        <article class="rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-5">
+          <p class="text-[11px] font-mono text-emerald-300">In transit</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">TLS is how the bytes move. A bucket policy Deny on <code class="font-mono">aws:SecureTransport</code> = <code class="font-mono">false</code> rejects plain HTTP. The console and the CLI already use HTTPS. The Deny is there so a custom client cannot skip it.</p>
+        </article>
+        <article class="rounded-xl border border-sky-500/35 bg-sky-950/20 p-5">
+          <p class="text-[11px] font-mono text-sky-300">At rest</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">Since January 2023, S3 encrypts new objects with SSE-S3 (AES-256) when you do not choose a class. <code class="font-mono">head-object</code> then shows <code class="font-mono">AES256</code>. Choose SSE-KMS when you need a customer managed key, a rotation schedule you control, and a CloudTrail record of key use. That header value is <code class="font-mono">aws:kms</code>. Objects uploaded before the default changed were not rewritten for you.</p>
+        </article>
+      </div>
+
+      <div class="mt-8 max-w-4xl">
+        <p class="text-[11px] font-mono text-rose-300">Bucket policy · two guardrails</p>
+        <p class="text-xs text-zinc-500 mt-1 mb-3">The second statement denies a PutObject that omits the encryption header. It looks at the request, not at the bucket’s default encryption. A client that relies on the default and sends no header is denied. Do not attach this document to the shared training bucket.</p>
+        <div class="code-block rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-bucket">Copy</button>
+          <pre id="json-bucket"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-4 border-b border-zinc-800 bg-gradient-to-b from-sky-950/20 to-transparent" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-sky-300/90">5 · Hands-on</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Guided hands-on lab</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        CloudShell, region <code class="font-mono text-zinc-200">ap-south-1</code>, bucket <code class="font-mono text-zinc-200">aws-de-keystone-datasets</code>.
+        Your prefixes are <code class="font-mono text-zinc-200">workspace/&lt;userid&gt;/raw/</code> and <code class="font-mono text-zinc-200">workspace/&lt;userid&gt;/curated/</code>.
+        This lab writes two CSV objects and reads their encryption. A production curated object is Parquet. The same <code class="font-mono text-zinc-200">cp</code> and <code class="font-mono text-zinc-200">head-object</code> calls apply when the key ends in <code class="font-mono text-zinc-200">.parquet</code>.
+      </p>
+
+      <article class="mt-8 rounded-xl border border-zinc-800 bg-black/30 p-5">
+        <p class="text-[11px] font-mono text-sky-300">Part 1 · Encryption and the medallion prefixes</p>
+        <h3 class="text-lg font-semibold text-white mt-1">Upload raw, upload a dated curated key, then head-object</h3>
+        <p class="text-sm text-zinc-400 mt-3 max-w-3xl leading-relaxed">
+          Replace <code class="font-mono">&lt;userid&gt;</code>. <code class="font-mono">ServerSideEncryption</code> is <code class="font-mono">AES256</code> for SSE-S3 and <code class="font-mono">aws:kms</code> when the bucket or the request used a KMS key.
+          There is still no <code class="font-mono">mkdir</code>. The slashes are part of the key.
+        </p>
+        <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-lab-lake">Copy</button>
+          <pre id="cli-lab-lake"></pre>
+        </div>
+      </article>
+
+      <article class="mt-6 rounded-xl border border-zinc-800 bg-black/30 p-5">
+        <p class="text-[11px] font-mono text-teal-300">Part 2 · Storage Lens and an event payload</p>
+        <h3 class="text-lg font-semibold text-white mt-1">Read the default dashboard, then read one event</h3>
+        <ol class="mt-4 space-y-3 text-sm text-zinc-300 list-decimal pl-5 max-w-3xl leading-relaxed">
+          <li>Console → S3 → <strong class="text-zinc-100">Storage Lens</strong> → <strong class="text-zinc-100">Dashboards</strong> → open the default dashboard. Confirm the account and <code class="font-mono">ap-south-1</code>.</li>
+          <li>Find total storage, then look for incomplete multipart upload bytes and noncurrent version bytes if those metrics are on the free view you have.</li>
+          <li>Do not create an event notification on the shared bucket. A rule with the wrong prefix runs for every classmate. Read the sample payload below and name the four fields a consumer needs: event name, bucket, key, size.</li>
+        </ol>
+        <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+          <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-event">Copy</button>
+          <pre id="json-event"></pre>
+        </div>
+        <p class="mt-4 text-sm text-zinc-300 rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-4 py-3"><strong class="text-emerald-300">Done when:</strong> both keys exist, each <code class="font-mono">head-object</code> prints <code class="font-mono">ServerSideEncryption</code> as <code class="font-mono">AES256</code> or <code class="font-mono">aws:kms</code>, and you can point at bucket, key, and size in the sample event.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-4 border-t border-zinc-800 bg-zinc-900/30" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-400/90">6 · Interview prep</span>
+      <h2 class="text-2xl font-bold text-white mt-1">Daily interview prep</h2>
+      <p class="text-sm text-zinc-500 mt-2 max-w-3xl">Answer out loud, then open the card for the model answer, a snippet, and the trap.</p>
+
+      <details class="interview-accordion mt-8 max-w-4xl">
+        <summary>
+          <span class="badge-easy">EASY</span>
+          <span>What is the difference between SSE-S3 and SSE-KMS, and is S3 encryption on by default today?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> SSE-S3 is AES-256 with keys S3 manages. SSE-KMS uses a KMS key, so you can choose a customer managed key, control rotation, and see key use in CloudTrail. Since January 2023, new objects are encrypted with SSE-S3 when the upload does not ask for something else. Objects that were already in the bucket before that change were not rewritten. <code class="font-mono">head-object</code> shows <code class="font-mono">AES256</code> or <code class="font-mono">aws:kms</code>.</p>
+          <p><strong class="text-zinc-300">CLI snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-easy">Copy</button>
+            <pre id="cli-easy"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Saying buckets are unencrypted by default. New objects get SSE-S3 unless you set SSE-KMS. Pick SSE-KMS when you need a customer managed key and an audit of decryption, not because SSE-S3 is off.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-medium">MEDIUM</span>
+          <span>Your stream writes 50,000 tiny 20 KB JSON files every hour into s3://lakehouse/raw/events/user_id=…/, and Athena spends 4 minutes just planning the query. What two layout mistakes caused this, and how do you fix them?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> The prefix is partitioned on <code class="font-mono">user_id</code>, which is high cardinality, and each partition is a 20 KB file. Athena lists a huge key space before it reads a row. Partition by coarse time, <code class="font-mono">year=</code>, <code class="font-mono">month=</code>, <code class="font-mono">day=</code>, keep <code class="font-mono">user_id</code> as a column, and compact into Parquet objects of 128 MB–512 MB. On a table bucket, S3 Tables can run that compaction. Rewriting the SQL does not remove the listing.</p>
+          <p><strong class="text-zinc-300">JSON snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-medium">Copy</button>
+            <pre id="json-medium"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Tuning only the SQL. The planner is slow because of the key layout: one prefix per user, and tens of thousands of tiny files. Fix the prefixes and the file size.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-hard">HARD</span>
+          <span>An S3 event on s3://my-bucket/data/ (s3:ObjectCreated:*) starts a Lambda that writes the cleaned file back to s3://my-bucket/data/cleaned_file.parquet. Within minutes the bill spikes. What happened, and how do you prevent it?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> The output key is still under <code class="font-mono">data/</code>, so the write is another <code class="font-mono">ObjectCreated</code> and the function runs again. That is a recursive loop, and each invocation is a request you pay for. Write the cleaned object to <code class="font-mono">curated/</code> or to another bucket. Scope the notification with a prefix and a suffix so only the raw file type starts the function. Then disable the looping rule before you debug anything else.</p>
+          <p><strong class="text-zinc-300">JSON snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-hard">Copy</button>
+            <pre id="json-hard"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Blaming Lambda memory or a poison message in SQS. The function is doing what the notification asked. The write landed in the same prefix that triggers <code class="font-mono">s3:ObjectCreated:*</code>.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 3 · Day 5 · S3 events, lake layout, tables, and security ·
+  <a href="Day_04_S3_Architecture_Storage_Classes_and_Lifecycle.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← S3 Day 1</a>
+  ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 3 index</a>
+  <p class="mt-2 text-zinc-600">Start the next job from the event. Keep raw and curated in different prefixes. Leave Block Public Access on.</p>
+  <p class="mt-2 text-zinc-600">Next: <a href="Day_06_S3_Boto3_End_to_End_Pipeline.html" class="text-emerald-400 hover:text-emerald-300">Day 6 — clean, share, and archive a file with boto3</a>.</p>
+</footer>
+
+<script>
+(function () {
+  const JSON_BUCKET = `{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyInsecureTransport",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::aws-de-keystone-datasets",
+        "arn:aws:s3:::aws-de-keystone-datasets/*"
+      ],
+      "Condition": {
+        "Bool": { "aws:SecureTransport": "false" }
+      }
+    },
+    {
+      "Sid": "DenyPutWithoutEncryptionHeader",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::aws-de-keystone-datasets/*",
+      "Condition": {
+        "Null": { "s3:x-amz-server-side-encryption": "true" }
+      }
+    }
+  ]
+}`;
+
+  const JSON_EVENT = `{
+  "Records": [
+    {
+      "eventSource": "aws:s3",
+      "eventName": "ObjectCreated:Put",
+      "awsRegion": "ap-south-1",
+      "s3": {
+        "bucket": { "name": "aws-de-keystone-datasets" },
+        "object": {
+          "key": "workspace/<userid>/raw/sample.csv",
+          "size": 24,
+          "eTag": "example-etag"
+        }
+      }
+    }
+  ]
+}`;
+
+  const JSON_MEDIUM = `{
+  "wrong_key": "s3://lakehouse/raw/events/user_id=9182/part-000.json",
+  "fixed_key": "s3://lakehouse/curated/events/year=2026/month=12/day=04/part-000.parquet",
+  "notes": [
+    "user_id stays a Parquet column",
+    "target object size 128 MB to 512 MB",
+    "S3 Tables compacts only inside a table bucket"
+  ]
+}`;
+
+  const JSON_HARD = `{
+  "LambdaFunctionConfigurations": [
+    {
+      "Id": "raw-orders-created",
+      "LambdaFunctionArn": "arn:aws:lambda:ap-south-1:<account-id>:function:clean-orders",
+      "Events": ["s3:ObjectCreated:*"],
+      "Filter": {
+        "Key": {
+          "FilterRules": [
+            { "Name": "prefix", "Value": "raw/orders/" },
+            { "Name": "suffix", "Value": ".json" }
+          ]
+        }
+      }
+    }
+  ]
+}`;
+
+  const CLI_LAB = `printf 'order_id,amount\\n1,10\\n' > sample.csv
+
+aws s3 cp sample.csv "s3://aws-de-keystone-datasets/workspace/<userid>/raw/sample.csv" --region ap-south-1
+
+aws s3 cp sample.csv "s3://aws-de-keystone-datasets/workspace/<userid>/curated/year=2026/month=12/sample.csv" --region ap-south-1
+
+aws s3api head-object \\
+  --bucket aws-de-keystone-datasets \\
+  --key "workspace/<userid>/raw/sample.csv" \\
+  --query "{SSE:ServerSideEncryption,Bytes:ContentLength,ETag:ETag}" \\
+  --region ap-south-1
+
+aws s3api head-object \\
+  --bucket aws-de-keystone-datasets \\
+  --key "workspace/<userid>/curated/year=2026/month=12/sample.csv" \\
+  --query "{SSE:ServerSideEncryption,Bytes:ContentLength}" \\
+  --region ap-south-1`;
+
+  const CLI_EASY = `aws s3api head-object \\
+  --bucket aws-de-keystone-datasets \\
+  --key "workspace/<userid>/raw/sample.csv" \\
+  --query ServerSideEncryption \\
+  --region ap-south-1`;
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function highlightJson(raw) {
+    const esc = escapeHtml(raw);
+    return esc.replace(/"(?:\\.|[^"\\])*"(?:\s*:)?|\b(?:true|false|null)\b/g, (m) => {
+      if (m === 'true' || m === 'false' || m === 'null') return '<span class="tok-bool">' + m + '</span>';
+      const colon = m.match(/\s*:$/);
+      if (colon) return '<span class="tok-key">' + m.slice(0, m.length - colon[0].length) + '</span>' + colon[0];
+      return '<span class="tok-str">' + m + '</span>';
+    });
+  }
+
+  function highlightCli(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/(^|\s)(--[\w-]+)/g, '$1<span class="tok-flag">$2</span>');
+      t = t.replace(/^aws\b/, '<span class="tok-cmd">aws</span>');
+      slots.forEach((html, i) => { t = t.split('\u0000' + i + '\u0000').join(html); });
+      return t;
+    }).join('\n');
+  }
+
+  function fill(id, raw, lang) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    el.innerHTML = lang === 'json' ? highlightJson(raw) : highlightCli(raw);
+  }
+
+  fill('json-bucket', JSON_BUCKET, 'json');
+  fill('json-event', JSON_EVENT, 'json');
+  fill('json-medium', JSON_MEDIUM, 'json');
+  fill('json-hard', JSON_HARD, 'json');
+  fill('cli-lab-lake', CLI_LAB, 'cli');
+  fill('cli-easy', CLI_EASY, 'cli');
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = document.getElementById(btn.getAttribute('data-copy-from'));
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      const flash = (label) => {
+        btn.textContent = label;
+        btn.classList.toggle('is-copied', label === 'Copied!');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1400);
+      };
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '0';
+      ta.style.top = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      ta.remove();
+      if (ok) { flash('Copied!'); return; }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash('Copied!')).catch(() => flash('Copy failed'));
+        return;
+      }
+      flash('Copy failed');
+    });
+  });
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) bump(s.id); });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>
