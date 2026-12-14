@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Week 4 Day 6: Glue workflows, scheduled and conditional triggers, Glue Studio, job retries, and DPU cost. Glue Day 3, 25 minutes of lecture and a 20-minute workflow lab.">
+<title>Day 6 — Glue Workflows, Triggers, Visual ETL &amp; DPU Cost | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; scroll-padding-top: 7.5rem; }
+  @media (max-width: 720px) { html { scroll-padding-top: 12rem; } }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre, pre.plain-out {
+    white-space: pre;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    margin: 0;
+    color: #d4d4d8;
+    font-variant-ligatures: none;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  .var { color: #fde68a; background: rgba(251, 191, 36, 0.16); border-radius: 3px; padding: 0 0.12rem; }
+  .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+  .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; }
+  .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+  .data-tbl td { font-size: 0.78rem; }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+  details.interview-accordion.tone-easy { border-color: rgb(16 185 129 / 0.45); }
+  details.interview-accordion.tone-medium { border-color: rgb(245 158 11 / 0.45); }
+  details.interview-accordion.tone-hard { border-color: rgb(244 63 94 / 0.45); }
+  details.interview-accordion > summary {
+    padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+    display: flex; align-items: flex-start; gap: 0.75rem;
+  }
+  details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+  details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+  details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+  .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+  .badge-medium { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(69 26 3 / 0.5); color: rgb(251 191 36); border: 1px solid rgb(245 158 11 / 0.4); flex-shrink: 0; }
+  .badge-hard { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(76 5 25 / 0.45); color: rgb(251 113 133); border: 1px solid rgb(244 63 94 / 0.4); flex-shrink: 0; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 4 day list">
+          Week 4 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">6</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../../index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="Day_05_Glue_PySpark_DynamicFrames_and_Bookmarks.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Prev: Glue Day 2</a>
+      <a href="#workflow" class="px-2.5 py-1.5 rounded-md text-orange-300/90 hover:text-white hover:bg-orange-500/10 whitespace-nowrap">Workflow Graph</a>
+      <a href="#triggers" class="px-2.5 py-1.5 rounded-md text-teal-300/90 hover:text-white hover:bg-teal-500/10 whitespace-nowrap">Triggers</a>
+      <a href="#studio" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">Visual ETL</a>
+      <a href="#errors" class="px-2.5 py-1.5 rounded-md text-rose-300/90 hover:text-white hover:bg-rose-500/10 whitespace-nowrap">Retries</a>
+      <a href="#cost" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">DPU Cost</a>
+      <a href="#labs" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Hands-On Lab</a>
+      <a href="#interview" class="px-2.5 py-1.5 rounded-md text-rose-300/90 hover:text-white hover:bg-rose-500/10 whitespace-nowrap">Interview Prep</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,212,191,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(251,146,60,0.10),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">Serverless Data Integration · AWS Glue · Day 3 (25m Lecture + 20m Hands-On)</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        Glue Workflows, Triggers, the Visual Editor &amp; What a Retry Costs
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Week 4 · Day 6 · 45 minutes · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span> · builds on <a href="Day_05_Glue_PySpark_DynamicFrames_and_Bookmarks.html" class="text-emerald-400 hover:text-emerald-300">Glue Day 2</a></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        Day 4 put <span class="font-mono text-zinc-200">sales</span> in the catalog. Day 5 wrote the PySpark job that reads that table and commits a bookmark. Today the two run in order, once, under names you already use. The workflow is the order. The job is still the only step that writes Parquet.
+      </p>
+
+      <div class="mt-8 flex flex-wrap gap-2 text-xs">
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">workflow <span class="var">&lt;userid&gt;</span>-sales-workflow</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">start <span class="var">&lt;userid&gt;</span>-sales-start</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">after crawl <span class="var">&lt;userid&gt;</span>-sales-after-crawl</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">job <span class="var">&lt;userid&gt;</span>-sales-etl-job</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">G.1X × 2 · retries 0 · timeout 10</span>
+      </div>
+
+      <div class="mt-10 grid gap-4 md:grid-cols-3">
+        <article class="rounded-2xl border border-orange-500/35 bg-orange-950/15 p-5">
+          <p class="text-xs uppercase tracking-wide text-orange-300/90">Workflow</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">A graph of the crawler, the job, and the triggers that start them. Glue records each node’s status. The graph has a cap of 100 components.</p>
+        </article>
+        <article class="rounded-2xl border border-teal-500/35 bg-teal-950/15 p-5">
+          <p class="text-xs uppercase tracking-wide text-teal-300/90">Conditional trigger</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed"><span class="font-mono text-xs"><span class="var">&lt;userid&gt;</span>-sales-after-crawl</span> starts the job when the crawler reaches <span class="font-mono text-xs">SUCCEEDED</span>. A crawler you start by hand never trips it.</p>
+        </article>
+        <article class="rounded-2xl border border-violet-500/35 bg-violet-950/15 p-5">
+          <p class="text-xs uppercase tracking-wide text-violet-300/90">The bill</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">The workflow itself is free. Mumbai list price is $0.44 per DPU-hour for the job and the crawler. Two G.1X workers are 2 DPUs. The console default of 10 is a different invoice.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="workflow" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-orange-300/90">1 · Workflow graph</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">The crawler finishes. Then the same Day 5 job starts.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        A workflow is the Glue object that holds this chain and one run’s status. The static view is the design you draw. The dynamic view is the latest run: which node succeeded, which one is still going, and the error string on a node that stopped. <span class="font-mono text-zinc-200">MaxConcurrentRuns</span> on <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-workflow</span> is 1, so a second click while the first run is open does not start another chain. Glue does not retry a workflow run that was refused for concurrency.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-orange-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/glue_day03_workflow_graph.png" alt="Glue workflow: on-demand trigger starts the sales crawler, a conditional trigger starts the ETL job only after the crawler succeeds" class="w-full h-auto block" width="1760" height="860" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">
+          <span class="font-mono">&lt;userid&gt;-sales-start</span> is the on-demand start trigger. It starts <span class="font-mono">&lt;userid&gt;-sales-crawler</span>. <span class="font-mono">&lt;userid&gt;-sales-after-crawl</span> waits for crawler state <span class="font-mono">SUCCEEDED</span>, then starts <span class="font-mono">&lt;userid&gt;-sales-etl-job</span>. A manual crawler run, a <span class="font-mono">FAILED</span> crawl, and a job <span class="font-mono">TIMEOUT</span> leave that job unstarted.
+        </figcaption>
+      </figure>
+
+      <div class="mt-8 grid gap-4 lg:grid-cols-3">
+        <article class="rounded-xl border border-orange-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">What the workflow stores</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">The design, the run id, and optional workflow run properties: name/value pairs every job in that run can read. This lab leaves the property map empty. The sales path is fixed in the Day 5 script.</p>
+        </article>
+        <article class="rounded-xl border border-teal-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">What it asks Glue to run</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">One crawler, then one job. Both already exist from Day 4 and Day 5. The workflow does not copy the script and does not create a second bookmark. <span class="font-mono text-zinc-200">job.commit()</span> still belongs to <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span>.</p>
+        </article>
+        <article class="rounded-xl border border-violet-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Where this sits next to SQS</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Days 1–3 move one S3 event through a queue into Lambda. This chain is a batch: crawl the prefix, then transform the catalog table. One workflow run covers the whole prefix the crawler is allowed to see.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="triggers" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-teal-300/90">2 · Triggers</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">On-demand starts the chain. Conditional continues it. A schedule is a cron in UTC.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Every workflow has one start trigger. After that, conditional triggers watch a job state or a crawler state and start the next node. A watched node counts only when a trigger inside this same workflow started it.
+      </p>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">The three trigger types in the curriculum, plus the EventBridge start type Glue added for event-driven workflows. The lab uses the first and the third.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Type</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">When it fires</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">On this sales path</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>ON_DEMAND</code></th>
+              <td>You run the workflow from the console, <code>start-workflow-run</code>, or the API. <code>StartOnCreation</code> is not valid for this type.</td>
+              <td><span class="font-mono"><span class="var">&lt;userid&gt;</span>-sales-start</span> starts <span class="font-mono"><span class="var">&lt;userid&gt;</span>-sales-crawler</span>.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>SCHEDULED</code></th>
+              <td>A cron in UTC. The trigger has to be <code>ACTIVATED</code>, not left in <code>CREATED</code>. Example for 09:00 IST (03:30 UTC): <code>cron(30 3 * * ? *)</code>.</td>
+              <td>Leave it off. An hourly crawl is a crawler charge every hour. The lab runs once, when you say so.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>CONDITIONAL</code></th>
+              <td>A predicate. <code>Logical</code> is <code>AND</code> or <code>ANY</code>. Each condition is <code>EQUALS</code> on one job or one crawler. Job states a trigger can listen for: <code>SUCCEEDED</code>, <code>STOPPED</code>, <code>FAILED</code>, <code>TIMEOUT</code>. Crawler states: <code>SUCCEEDED</code>, <code>FAILED</code>, <code>CANCELLED</code>.</td>
+              <td><span class="font-mono"><span class="var">&lt;userid&gt;</span>-sales-after-crawl</span> listens for the crawler <code>SUCCEEDED</code>, then starts the ETL job.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>EVENT</code></th>
+              <td>An EventBridge event, or a batch of them. Batch size defaults to 1. The batch window defaults to 900 seconds and that is also the maximum. The first condition that is met starts the workflow.</td>
+              <td>A later design can start this same workflow when a new object lands in <span class="font-mono">raw/sales/</span>. Days 1–3 already consume S3 events in SQS. This lab does not add a second event path.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="code-block mt-8 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-predicate">Copy</button>
+        <pre id="cli-predicate"></pre>
+      </div>
+      <p class="mt-3 text-xs text-zinc-500 max-w-3xl leading-relaxed">
+        <span class="font-mono">--start-on-creation</span> activates a conditional or scheduled trigger. It is rejected on an on-demand trigger. Create the on-demand trigger without that flag, then call <span class="font-mono">start-workflow-run</span>.
+      </p>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-2">
+        <article class="rounded-xl border border-amber-500/30 bg-amber-950/15 p-5">
+          <h3 class="font-semibold text-white">The run that the predicate can see</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">You open Crawlers and press Run. The crawler goes <span class="font-mono text-zinc-200">SUCCEEDED</span>. <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-after-crawl</span> stays idle, because that crawl was not started by <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-start</span>. The same rule applies to the job: a Run button on the job page is a separate run, and a downstream trigger will not treat it as the predecessor.</p>
+        </article>
+        <article class="rounded-xl border border-rose-500/30 bg-rose-950/15 p-5">
+          <h3 class="font-semibold text-white">A failure edge is a second trigger</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">One conditional trigger has one predicate. Success and failure are two triggers if you want both. A <span class="font-mono text-zinc-200">FAILED</span> listener could start a notify job. This lab adds only the success edge, so a bad crawl ends the graph on the crawler node and the Spark job stays stopped.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="studio" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">3 · Visual ETL</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Glue Studio draws one job. The workflow draws the chain around it.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        The visual editor is a canvas for a single Spark job: a source, transforms, and a target. Glue generates the PySpark, and the Script tab is that generated file. You can keep editing the script. The Day 5 job was pasted as a script, so its Script tab is the source of truth. The four nodes below are the same work, drawn the way Studio would draw them. Today you do not create a second job.
+      </p>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Visual canvas for <span class="font-mono">&lt;userid&gt;-sales-etl-job</span>. The workflow starts this job. It does not replace these nodes.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Canvas node</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What you would select</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Day 5 line</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Data source</th>
+              <td>Data Catalog, database <span class="font-mono"><span class="var">&lt;userid&gt;</span>-keystone-db</span>, table <span class="font-mono">sales</span></td>
+              <td><code>from_catalog(..., transformation_ctx="src_sales")</code></td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Resolve Choice</th>
+              <td>Cast <span class="font-mono">amount</span> to double</td>
+              <td><code>resolveChoice(specs=[("amount", "cast:double")])</code></td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Change Schema</th>
+              <td>Keep order_id, sku, qty, amount, status, year, month</td>
+              <td><code>apply_mapping(...)</code></td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Data target</th>
+              <td>S3 Parquet, Snappy, partition keys year and month, under <span class="font-mono">workspace/&lt;userid&gt;/curated/sales/</span></td>
+              <td><code>write_dynamic_frame.from_options(...)</code> then <code>job.commit()</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="text-xl font-semibold text-white mt-12">If you already know Azure Data Factory</h3>
+      <p class="text-zinc-400 mt-2 max-w-3xl text-sm leading-relaxed">
+        The names change. The shape of the pipeline is the one you already built: a scheduled or manual start, an activity that must finish, then the next activity.
+      </p>
+      <div class="mt-4 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="sr-only">Azure Data Factory concepts mapped to this Glue lab</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">In Data Factory</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">In this lab</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Pipeline</th>
+              <td><span class="font-mono"><span class="var">&lt;userid&gt;</span>-sales-workflow</span></td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Manual run, or a schedule trigger</th>
+              <td><span class="font-mono">ON_DEMAND</span> start trigger, or a <span class="font-mono">SCHEDULED</span> trigger whose cron is UTC</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Activity succeeded</th>
+              <td>Conditional trigger, crawler <span class="font-mono">SUCCEEDED</span> or job <span class="font-mono">SUCCEEDED</span></td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Activity failed</th>
+              <td>A second conditional trigger on <span class="font-mono">FAILED</span>. The lab leaves that trigger uncreated.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Mapping data flow</th>
+              <td>The Glue Studio canvas, which is the Day 5 script</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Linked service</th>
+              <td>Role <span class="font-mono"><span class="var">&lt;userid&gt;</span>-glue-service-role</span> and the <span class="font-mono">workspace/&lt;userid&gt;/</span> prefix</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Integration runtime</th>
+              <td>The G.1X workers Glue starts for the job, then shuts down. You do not keep a VM running between workflow runs.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="errors" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-rose-300/90">4 · Retries and failures</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">A retry is a second job run. A timeout is not retried.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Job details has <span class="font-mono text-zinc-200">Number of retries</span>, from 0 to 10. Glue restarts a run that ends <span class="font-mono text-zinc-200">FAILED</span>. A run that reaches the timeout stays <span class="font-mono text-zinc-200">TIMEOUT</span> and is not restarted. The Day 5 job is already set to 0 retries and a 10-minute timeout. Leave both. Spark also retries a single task inside one run. That inner retry is not this setting, and it does not show up as a second line on the bill.
+      </p>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Statuses that stop a run. Source: AWS Glue job run statuses.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Status</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What it means here</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What happens next</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>FAILED</code></th>
+              <td>The run stopped with a failure Glue will retry when <code>MaxRetries</code> is above 0. A script exception before <code>job.commit()</code> lands here. So does exceeding max concurrent runs.</td>
+              <td>With retries at 0, the workflow node stays failed. The bookmark stays where the last successful <code>job.commit()</code> left it.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>TIMEOUT</code></th>
+              <td>The run passed the job timeout. Blank timeout means 2,880 minutes on Glue 4.0 and earlier, and 480 minutes on Glue 5.0 and later. The lab sets 10 minutes so a stuck run cannot bill for a day.</td>
+              <td>Glue does not apply <code>MaxRetries</code> to a timeout. Fix the timeout or the script, then start a new run yourself.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>ERROR</code></th>
+              <td>A workflow, a schedule, or an event trigger tried to run a job that has been deleted.</td>
+              <td>Recreate <span class="font-mono"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span> before the next workflow run. Deleting the job also deletes its bookmark.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>STOPPED</code></th>
+              <td>Someone stopped the run.</td>
+              <td>A conditional trigger can listen for <code>STOPPED</code>. This lab’s trigger listens for crawler <code>SUCCEEDED</code> only.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-2">
+        <article class="rounded-xl border border-rose-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Partial Parquet stays</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">The script writes part files, then throws, and never reaches <span class="font-mono text-zinc-200">job.commit()</span>. Those part files remain under <span class="font-mono text-zinc-200">curated/sales/</span>. Glue does not roll the prefix back. The bookmark still points at the previous commit, so a retry reads the same source files and writes another set of part files beside the first. That is two DPU bills and duplicate output.</p>
+        </article>
+        <article class="rounded-xl border border-amber-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">A swallowed exception looks like success</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">A <span class="font-mono text-zinc-200">try/except</span> that prints the error and then calls <span class="font-mono text-zinc-200">job.commit()</span> ends the run as <span class="font-mono text-zinc-200">SUCCEEDED</span>. The conditional trigger will fire the next node. The bookmark advances. Put <span class="font-mono text-zinc-200">job.commit()</span> on the path that finished the write. Let the exception leave the script when the write did not finish.</p>
+        </article>
+      </div>
+
+      <p class="mt-6 text-sm text-zinc-400 max-w-3xl leading-relaxed">
+        Continuous logging is already on for the Day 5 job, in <span class="font-mono text-zinc-200">/aws-glue/&lt;userid&gt;</span>. Read <span class="font-mono text-zinc-200">records_in_this_run</span> there after the workflow starts the job. Output logs appear while the run is going, which is the point of that checkbox. Logs that wait until the run ends hide a failure until the DPUs have already stopped.
+      </p>
+    </div>
+  </section>
+
+  <section id="cost" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">5 · DPU cost</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">G.1X times two workers is 2 DPUs. G.2X times two workers is 4.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        A DPU is 4 vCPU and 16 GB of memory. Worker type sets how many DPUs one worker is. The count is how many of those workers you asked for. Spark ETL on Glue 2.0 and later bills per second with a 1-minute minimum. The Glue pricing page uses $0.44 per DPU-hour, and the Mumbai price list for standard ETL matches that rate. Confirm the estimate in the console before any run longer than this lab.
+      </p>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">G worker types from the Glue job-properties page. The lab row is the only one you run. G.4X and G.8X exist in Mumbai. G.12X, G.16X, and the R types are not the lab, and they are not in every Region.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Worker</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Per worker</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">2 workers</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Use on this job</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>G.1X</code></th>
+              <td>1 DPU, 4 vCPU, 16 GB, about 44 GB free disk</td>
+              <td>2 DPUs</td>
+              <td>Yes. This is <span class="font-mono"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span>.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>G.2X</code></th>
+              <td>2 DPU, 8 vCPU, 32 GB, about 78 GB free disk</td>
+              <td>4 DPUs</td>
+              <td>Twice the lab bill at the same worker count. Use it when a join spills, not for three JSON files.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>G.025X</code></th>
+              <td>0.25 DPU, 2 vCPU, 4 GB</td>
+              <td>0.5 DPU</td>
+              <td>Streaming jobs on Glue 3.0 and later. The sales job is batch.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Console default</th>
+              <td>Often 10 workers</td>
+              <td>10 DPUs on G.1X</td>
+              <td>Five times the lab. Change it back to 2 before Run.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mt-8 grid gap-4 lg:grid-cols-3">
+        <article class="rounded-xl border border-violet-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">One short job run</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">2 DPUs for 4 minutes is 2 × 4/60 × $0.44, about $0.06. The 1-minute minimum on a 2-DPU job is about $0.015. A retry pays that again, including the failed minutes.</p>
+        </article>
+        <article class="rounded-xl border border-teal-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">The crawler in front of it</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Crawlers use the same $0.44 per DPU-hour. AWS’s example is 2 DPUs for 30 minutes, which is $0.44. Crawler runs have a 10-minute minimum, so a crawl that finishes in a minute still bills about 2 × 10/60 × $0.44, about $0.15. One workflow run includes that crawler charge.</p>
+        </article>
+        <article class="rounded-xl border border-amber-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Flex stays off</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Flex is for Glue 3.0 or later, on G.1X or G.2X, when the start time can slip. The pricing page’s Flex example is $0.29 per DPU-hour against the $0.44 standard rate. A Flex run can sit in <span class="font-mono text-zinc-200">WAITING</span> until capacity shows up. The timed lab uses the standard execution class.</p>
+        </article>
+      </div>
+
+      <p class="mt-6 text-sm text-zinc-400 max-w-3xl leading-relaxed">
+        A new job left on the version default is Glue 6.0. <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span> stays on Glue 4.0, the runtime Day 5 already ran. Changing the version is a separate test. Auto scaling stays off so the worker count cannot climb past 2 while you look at the graph. IAM cannot enforce worker type. The cap is this page, plus the account budget.
+      </p>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-300/90">6 · Hands-on lab · 20 minutes</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Run the workflow once. Watch the crawler turn green, then the job.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        You need the Day 4 crawler <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-crawler</span> and the Day 5 job <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span>. Replace every gold <span class="var font-mono">&lt;userid&gt;</span> with your user id. Open CloudShell in <span class="font-mono">ap-south-1</span>. One workflow run starts one crawler run and one job run. That is the whole bill for this lab.
+      </p>
+      <p class="mt-3 text-sm text-amber-200/90 rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 leading-relaxed">
+        If <span class="font-mono">create-workflow</span> returns AccessDenied, stop and ask the trainer. Building the permission is an IAM exercise. If the job from Day 5 is still <span class="font-mono">RUNNING</span>, wait until it stops. Max concurrency on that job is 1.
+      </p>
+
+      <div class="mt-8 space-y-8">
+        <article class="rounded-2xl border border-zinc-800 bg-zinc-950/40 p-5 lg:p-6">
+          <h3 class="text-lg font-semibold text-white"><span class="font-mono text-emerald-300 text-sm mr-2">Step 1 · ~4 min</span> Read the job before you chain it</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">This command prints the settings the workflow will use. Workers must be 2, worker type G.1X, retries 0, timeout 10. Bookmark option must be <span class="font-mono text-zinc-200">job-bookmark-enable</span>. Fix any drift in Glue Studio → Job details, then come back. Do not switch on Flex. Do not raise workers.</p>
+          <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-getjob">Copy</button>
+            <pre id="cli-getjob"></pre>
+          </div>
+        </article>
+
+        <article class="rounded-2xl border border-zinc-800 bg-zinc-950/40 p-5 lg:p-6">
+          <h3 class="text-lg font-semibold text-white"><span class="font-mono text-emerald-300 text-sm mr-2">Step 2 · ~8 min</span> Create the workflow and both triggers</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">The first trigger is on-demand and starts the crawler. The second is conditional and starts the job. <span class="font-mono text-zinc-200">AlreadyExists</span> on a second paste means that object is already there. Continue with the next command.</p>
+          <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-workflow">Copy</button>
+            <pre id="cli-workflow"></pre>
+          </div>
+        </article>
+
+        <article class="rounded-2xl border border-zinc-800 bg-zinc-950/40 p-5 lg:p-6">
+          <h3 class="text-lg font-semibold text-white"><span class="font-mono text-emerald-300 text-sm mr-2">Step 3 · ~8 min</span> Start one run and read the graph</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">In the console: Glue → Workflows → <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-workflow</span> → Run. Or use the CLI below. Open the graph. The crawler node should leave the idle state first. The job node starts after the crawler shows <span class="font-mono text-zinc-200">SUCCEEDED</span>. Pressing Run on the Crawlers page during this step starts a crawl the trigger will ignore.</p>
+          <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-run">Copy</button>
+            <pre id="cli-run"></pre>
+          </div>
+          <div class="mt-4 overflow-x-auto rounded-xl border border-zinc-700">
+            <table class="data-tbl">
+              <caption class="sr-only">What the workflow run should show</caption>
+              <thead>
+                <tr>
+                  <th class="bg-zinc-800 border-zinc-700" scope="col">Check</th>
+                  <th class="bg-zinc-800 border-zinc-700" scope="col">What you should see</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th class="bg-zinc-800 border-zinc-700" scope="row">Graph order</th>
+                  <td>Crawler completes, then <span class="font-mono"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span> enters <span class="font-mono">STARTING</span> or <span class="font-mono">RUNNING</span>.</td>
+                </tr>
+                <tr>
+                  <th class="bg-zinc-800 border-zinc-700" scope="row">Job log</th>
+                  <td><span class="font-mono">records_in_this_run 0</span> when Day 5 already committed these files. A first successful commit prints the number of source records, the same count Day 5 described. Both results mean the workflow started the bookmarked job.</td>
+                </tr>
+                <tr>
+                  <th class="bg-zinc-800 border-zinc-700" scope="row">Worker count</th>
+                  <td>The job run details show G.1X and 2 workers. Stop the run if you see 10.</td>
+                </tr>
+                <tr>
+                  <th class="bg-zinc-800 border-zinc-700" scope="row">Second click</th>
+                  <td>While the first run is open, another Run is refused by max concurrent runs of 1. Wait, then leave it. One run is the lab.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+
+      <div class="mt-6 rounded-xl border border-zinc-700 bg-zinc-950/60 p-5 text-sm text-zinc-400 leading-relaxed">
+        <p class="text-zinc-200 font-medium">If the job node never starts</p>
+        <ul class="mt-2 list-disc pl-5 space-y-1">
+          <li>The crawler node is <span class="font-mono text-zinc-200">FAILED</span>. Read its error. The success trigger is doing what you asked. Fix the crawler, then run the workflow again. That second run is another crawler charge.</li>
+          <li>The crawler succeeded from the Crawlers page, and the workflow run shows no crawler activity. Start the workflow, and let <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-start</span> launch the crawler.</li>
+          <li>The conditional trigger is still <span class="font-mono text-zinc-200">CREATED</span>. Recreate it with <span class="font-mono text-zinc-200">--start-on-creation</span>, or activate it in the console, then run the workflow again.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-rose-300/90">7 · Interview prep</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Three questions. Answer the trap before you add extra detail.</h2>
+      <div class="mt-8 space-y-4">
+        <details class="interview-accordion tone-easy">
+          <summary>
+            <span class="badge-easy">EASY</span>
+            <span>In &lt;userid&gt;-sales-workflow, which object writes the Parquet, and which object waits until the crawler has succeeded?</span>
+          </summary>
+          <div class="accordion-body space-y-3">
+            <p class="leading-relaxed"><code class="font-mono text-zinc-200">&lt;userid&gt;-sales-etl-job</code> writes the Parquet. It is the same Glue 4.0 job from Day 5, with <code class="font-mono text-zinc-200">job.commit()</code> and the bookmark. <code class="font-mono text-zinc-200">&lt;userid&gt;-sales-after-crawl</code> is the conditional trigger that waits for <code class="font-mono text-zinc-200">&lt;userid&gt;-sales-crawler</code> to reach <code class="font-mono text-zinc-200">SUCCEEDED</code> and then starts that job. The workflow records the run. It has no workers.</p>
+            <p class="rounded-lg border border-emerald-900/40 bg-emerald-950/20 p-3"><strong class="text-emerald-300">Interviewer trap:</strong> Calling the workflow a Spark application. A workflow has no DPU size. The bill starts when the crawler runs and when the job’s workers start.</p>
+          </div>
+        </details>
+
+        <details class="interview-accordion tone-medium">
+          <summary>
+            <span class="badge-medium">MEDIUM</span>
+            <span>The crawler shows SUCCEEDED, but &lt;userid&gt;-sales-etl-job never starts. You had pressed Run on the Crawlers page. What is missing?</span>
+          </summary>
+          <div class="accordion-body space-y-3">
+            <p class="leading-relaxed">The predicate can be correct and still see nothing. A conditional trigger fires when the watched crawler run was started by a trigger in the same workflow. A Run button on the crawler is outside <code class="font-mono text-zinc-200">&lt;userid&gt;-sales-workflow</code>, so <code class="font-mono text-zinc-200">&lt;userid&gt;-sales-after-crawl</code> does not start the job. Run the workflow. <code class="font-mono text-zinc-200">&lt;userid&gt;-sales-start</code> has to be the thing that starts the crawler.</p>
+            <p class="rounded-lg border border-amber-900/40 bg-amber-950/20 p-3"><strong class="text-amber-300">Interviewer trap:</strong> Blaming the bookmark, the cron, or IAM first. The bookmark matters after the job has started. The lab trigger is on-demand, so there is no cron to be wrong. The missing fact is who started the crawler.</p>
+          </div>
+        </details>
+
+        <details class="interview-accordion tone-hard">
+          <summary>
+            <span class="badge-hard">HARD</span>
+            <span>The job writes some Parquet part files, then throws before job.commit(). MaxRetries is 1. What is left in S3, what does the bookmark do, and what do you pay in Mumbai?</span>
+          </summary>
+          <div class="accordion-body space-y-3">
+            <p class="leading-relaxed">The part files from the failed run stay under <code class="font-mono text-zinc-200">curated/sales/</code>. Glue does not delete them. <code class="font-mono text-zinc-200">job.commit()</code> never ran, so the bookmark stays on the previous successful commit and the retry reads the same source files again. The retry writes a second set of part files. You pay for both runs. At 2 G.1X workers that is 2 DPUs times the minutes of each run, at $0.44 per DPU-hour, with a 1-minute minimum on each run. A 4-minute attempt is about $0.06, and the retry adds about another $0.06.</p>
+            <p class="leading-relaxed">If the run had hit the 10-minute timeout, <code class="font-mono text-zinc-200">MaxRetries</code> would not start that second run. Timeout is not retried. <code class="font-mono text-zinc-200">Number of retries</code> applies to a <code class="font-mono text-zinc-200">FAILED</code> run, and the field only goes from 0 to 10.</p>
+            <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Saying S3 is rolled back, or that a failed run is free. A second trap is treating G.2X × 2 workers as 2 DPUs. G.2X is 2 DPUs per worker, so that choice is 4 DPUs and about twice the bill.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 4 · Day 6 · Glue workflows, triggers, and DPU cost ·
+  <a href="Day_05_Glue_PySpark_DynamicFrames_and_Bookmarks.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← Glue Day 2</a>
+  ·
+  <a href="Day_04_Glue_Architecture_Catalog_and_Crawlers.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Glue Day 1</a>
+  ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 4 index</a>
+  <p class="mt-2 text-zinc-600">The crawler updates the catalog. The job writes Parquet. The workflow is the order they run in.</p>
+</footer>
+
+<script>
+(function () {
+  const CLI_PREDICATE = [
+    'aws glue create-trigger \\',
+    '  --region ap-south-1 \\',
+    '  --name <userid>-sales-after-crawl \\',
+    '  --workflow-name <userid>-sales-workflow \\',
+    '  --type CONDITIONAL \\',
+    '  --start-on-creation \\',
+    '  --predicate \'{"Logical":"AND","Conditions":[{"LogicalOperator":"EQUALS","CrawlerName":"<userid>-sales-crawler","CrawlState":"SUCCEEDED"}]}\' \\',
+    '  --actions \'[{"JobName":"<userid>-sales-etl-job"}]\''
+  ].join('\n');
+
+  const CLI_GETJOB = [
+    'aws glue get-job \\',
+    '  --region ap-south-1 \\',
+    '  --job-name <userid>-sales-etl-job \\',
+    '  --query "Job.{Workers:NumberOfWorkers,Type:WorkerType,Retries:MaxRetries,Timeout:Timeout,Glue:GlueVersion,Args:DefaultArguments}"'
+  ].join('\n');
+
+  const CLI_WORKFLOW = [
+    'aws glue create-workflow \\',
+    '  --region ap-south-1 \\',
+    '  --name <userid>-sales-workflow \\',
+    '  --max-concurrent-runs 1',
+    '',
+    'aws glue create-trigger \\',
+    '  --region ap-south-1 \\',
+    '  --name <userid>-sales-start \\',
+    '  --workflow-name <userid>-sales-workflow \\',
+    '  --type ON_DEMAND \\',
+    '  --actions \'[{"CrawlerName":"<userid>-sales-crawler"}]\'',
+    '',
+    'aws glue create-trigger \\',
+    '  --region ap-south-1 \\',
+    '  --name <userid>-sales-after-crawl \\',
+    '  --workflow-name <userid>-sales-workflow \\',
+    '  --type CONDITIONAL \\',
+    '  --start-on-creation \\',
+    '  --predicate \'{"Logical":"AND","Conditions":[{"LogicalOperator":"EQUALS","CrawlerName":"<userid>-sales-crawler","CrawlState":"SUCCEEDED"}]}\' \\',
+    '  --actions \'[{"JobName":"<userid>-sales-etl-job"}]\''
+  ].join('\n');
+
+  const CLI_RUN = [
+    'aws glue start-workflow-run \\',
+    '  --region ap-south-1 \\',
+    '  --name <userid>-sales-workflow',
+    '',
+    'aws glue get-workflow \\',
+    '  --region ap-south-1 \\',
+    '  --name <userid>-sales-workflow \\',
+    '  --include-graph'
+  ].join('\n');
+
+  const GOLD = '&lt;userid&gt;';
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function gold(html) {
+    return html.split(GOLD).join('<span class="var">' + GOLD + '</span>');
+  }
+
+  function highlightCli(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/^\s*#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/(^|\s)(--[\w-]+)/g, '$1<span class="tok-flag">$2</span>');
+      t = t.replace(/^(aws)\b/, '<span class="tok-cmd">$1</span>');
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function fill(id, raw) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    el.innerHTML = gold(highlightCli(raw));
+  }
+
+  fill('cli-predicate', CLI_PREDICATE);
+  fill('cli-getjob', CLI_GETJOB);
+  fill('cli-workflow', CLI_WORKFLOW);
+  fill('cli-run', CLI_RUN);
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = document.getElementById(btn.getAttribute('data-copy-from'));
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      const flash = (label) => {
+        btn.textContent = label;
+        btn.classList.toggle('is-copied', label === 'Copied!');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1400);
+      };
+      const fallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '0';
+        ta.style.top = '0';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+        ta.remove();
+        if (ok) { flash('Copied!'); return; }
+        if (el) {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        flash('Press Ctrl+C');
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash('Copied!')).catch(fallback);
+        return;
+      }
+      fallback();
+    });
+  });
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) bump(s.id); });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>

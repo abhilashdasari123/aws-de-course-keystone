@@ -92,12 +92,12 @@
           </svg>
           <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
         </div>
-        <a href="../../index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+        <a href="../aws-de-course-keystone/index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
       </div>
     </div>
     <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
       <a href="Day_01_SQS_Architecture_and_S3_Buffer.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Prev: SQS Day 1</a>
-      <a href="../week-03/Day_06_S3_Boto3_End_to_End_Pipeline.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">S3 Capstone</a>
+      <a href="../Week_03/Day_06_S3_Boto3_End_to_End_Pipeline.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">S3 Capstone</a>
       <a href="#lifecycle" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">Lifecycle &amp; Limits</a>
       <a href="#triggers" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">Lambda Triggers</a>
       <a href="#python-handler" class="px-2.5 py-1.5 rounded-md text-teal-300/90 hover:text-white hover:bg-teal-500/10 whitespace-nowrap">Python Handler</a>
@@ -311,15 +311,15 @@
       <span class="text-xs font-mono text-sky-300/90">4 · Hands-on lab</span>
       <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Guided hands-on lab (20 minutes): an S3 event inspector</h2>
       <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
-        You build <code class="font-mono text-zinc-200">keystone-s3-event-inspector-&lt;userid&gt;</code>, trigger it with a JSON order file in your own raw prefix, and read its structured log line in CloudWatch. Replace every gold <span class="var font-mono">&lt;userid&gt;</span> with your user id. Region: <span class="font-mono">ap-south-1</span>.
+        You build <code class="font-mono text-zinc-200">&lt;userid&gt;-s3-event-inspector</code>, trigger it with a JSON order file in your own raw prefix, and read its structured log line in CloudWatch. Replace every gold <span class="var font-mono">&lt;userid&gt;</span> with your user id. Region: <span class="font-mono">ap-south-1</span>.
       </p>
 
       <div class="mt-6 grid gap-4 md:grid-cols-2">
         <div class="rounded-xl border border-rose-500/40 bg-rose-950/25 px-4 py-3 text-sm text-zinc-200">
           <strong class="text-rose-300">Shared bucket rule:</strong> your trigger must use your own prefix, <code class="font-mono">workspace/&lt;userid&gt;/raw/</code>, and the suffix <code class="font-mono">.json</code>. S3 rejects two rules whose prefixes overlap, and a rule on a bare prefix such as <code class="font-mono">workspace/</code> would fire your function for every classmate's upload. Add the trigger only from the Lambda console, which adds your rule next to the existing ones. Never save a notification configuration from the API or CLI on this bucket.
         </div>
-        <div class="rounded-xl border border-amber-500/30 bg-amber-950/20 px-4 py-3 text-sm text-zinc-300">
-          <strong class="text-amber-300">Access:</strong> the class IAM policy does not yet allow students to create Lambda functions, pass <code class="font-mono">Keystone-ETL-Service-Role</code>, add S3 triggers, or read CloudWatch Logs, and that role is not created yet. The instructor runs this lab live until access is granted. Students can follow along and run Step 5 with a console test event once they can create functions.
+        <div class="rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 text-sm text-zinc-300">
+          <strong class="text-emerald-300">Access:</strong> you may create functions whose names <strong class="text-zinc-200">start with your userid</strong> (for example <code class="font-mono">&lt;userid&gt;-s3-event-inspector</code>), pass execution role <code class="font-mono">&lt;userid&gt;-lambda-role</code>, add an S3 trigger on your <code class="font-mono">workspace/&lt;userid&gt;/raw/</code> prefix from the Lambda console, and read CloudWatch Logs under <code class="font-mono">/aws/lambda/&lt;userid&gt;-*</code>. Do not edit the whole bucket notification JSON from the CLI on the shared datasets bucket.
         </div>
       </div>
 
@@ -328,9 +328,9 @@
           <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 1</span>Create the function</p>
           <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Lambda console → <strong class="text-zinc-200">Create function</strong> → <em>Author from scratch</em>.</p>
           <ul class="text-sm text-zinc-400 mt-2 space-y-1 list-disc pl-5">
-            <li>Function name: <code class="font-mono text-zinc-200">keystone-s3-event-inspector-<span class="var">&lt;userid&gt;</span></code></li>
+            <li>Function name: <code class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-s3-event-inspector</code></li>
             <li>Runtime: <strong class="text-zinc-200">Python 3.12</strong>; architecture: x86_64</li>
-            <li>Permissions → <em>Change default execution role</em> → <strong class="text-zinc-200">Use an existing role</strong> → <code class="font-mono text-zinc-200">Keystone-ETL-Service-Role</code>. It must allow <code class="font-mono">s3:GetObject</code> on your prefix and write CloudWatch Logs.</li>
+            <li>Permissions → <em>Change default execution role</em> → <strong class="text-zinc-200">Use an existing role</strong> → <code class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-lambda-role</code>. It already allows S3 on your workspace prefix and CloudWatch Logs for Lambda.</li>
           </ul>
         </li>
         <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
@@ -365,7 +365,7 @@ REPORT RequestId: 3f6c1a2e-…  Duration: 182.40 ms  Billed Duration: 183 ms  Me
         </li>
         <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
           <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 6</span>Clean up</p>
-          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Delete the trigger first (<em>Configuration → Triggers</em>), so the bucket keeps no rule pointing at a deleted function. Then delete the function, and the log group <code class="font-mono">/aws/lambda/keystone-s3-event-inspector-<span class="var">&lt;userid&gt;</span></code>.</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Delete the trigger first (<em>Configuration → Triggers</em>), so the bucket keeps no rule pointing at a deleted function. Then delete the function, and the log group <code class="font-mono">/aws/lambda/<span class="var">&lt;userid&gt;</span>-s3-event-inspector</code>.</p>
         </li>
       </ol>
       <p class="mt-6 text-sm text-zinc-300 rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 max-w-4xl"><strong class="text-emerald-300">Done when:</strong> your log shows the encoded <code class="font-mono">raw_key</code> and the decoded <code class="font-mono">key</code> side by side, you can point at <code class="font-mono">Init Duration</code> on the cold call and its absence on the warm one, and the trigger and function are deleted.</p>
@@ -435,6 +435,8 @@ REPORT RequestId: 3f6c1a2e-…  Duration: 182.40 ms  Billed Duration: 183 ms  Me
   ·
   <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 4 index</a>
   <p class="mt-2 text-zinc-600">Create clients once, decode every S3 key, and size memory for CPU, not just for RAM.</p>
+  <p class="mt-2 text-zinc-600">Next: <a href="Day_03_Lambda_Layers_Config_and_Concurrency.html" class="text-emerald-400 hover:text-emerald-300">Day 3 — layers, configuration, and concurrency</a>.</p>
+  <p class="mt-2 text-zinc-600">Next: <a href="Day_03_SQS_Lambda_Pipeline_Batch_Failures_and_Errors.html" class="text-emerald-400 hover:text-emerald-300">Day 3 — S3 → SQS → Lambda capstone</a>.</p>
 </footer>
 
 <script>

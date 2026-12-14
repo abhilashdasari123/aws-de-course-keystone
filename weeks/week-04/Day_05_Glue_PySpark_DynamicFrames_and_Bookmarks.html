@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Week 4 Day 5: GlueContext, a linear PySpark DynamicFrame job, and job bookmarks. Glue Day 2, 25 minutes of lecture and a 20-minute incremental sales lab.">
+<title>Day 5 — GlueContext, PySpark ETL, DynamicFrames &amp; Job Bookmarks | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; scroll-padding-top: 7.5rem; }
+  @media (max-width: 720px) { html { scroll-padding-top: 12rem; } }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre, pre.plain-out {
+    white-space: pre;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    margin: 0;
+    color: #d4d4d8;
+    font-variant-ligatures: none;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  .var { color: #fde68a; background: rgba(251, 191, 36, 0.16); border-radius: 3px; padding: 0 0.12rem; }
+  .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+  .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; }
+  .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+  .data-tbl td { font-size: 0.78rem; }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+  details.interview-accordion.tone-easy { border-color: rgb(16 185 129 / 0.45); }
+  details.interview-accordion.tone-medium { border-color: rgb(245 158 11 / 0.45); }
+  details.interview-accordion.tone-hard { border-color: rgb(244 63 94 / 0.45); }
+  details.interview-accordion > summary {
+    padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+    display: flex; align-items: flex-start; gap: 0.75rem;
+  }
+  details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+  details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+  details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+  .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+  .badge-medium { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(69 26 3 / 0.5); color: rgb(251 191 36); border: 1px solid rgb(245 158 11 / 0.4); flex-shrink: 0; }
+  .badge-hard { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(76 5 25 / 0.45); color: rgb(251 113 133); border: 1px solid rgb(244 63 94 / 0.4); flex-shrink: 0; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 4 day list">
+          Week 4 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">5</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../../index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="Day_04_Glue_Architecture_Catalog_and_Crawlers.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Prev: Glue Day 1</a>
+      <a href="#glue-context" class="px-2.5 py-1.5 rounded-md text-orange-300/90 hover:text-white hover:bg-orange-500/10 whitespace-nowrap">GlueContext Anatomy</a>
+      <a href="#runtime" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">Job Runtime</a>
+      <a href="#dynamicframe" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">DynamicFrame vs DataFrame</a>
+      <a href="#etl-script" class="px-2.5 py-1.5 rounded-md text-teal-300/90 hover:text-white hover:bg-teal-500/10 whitespace-nowrap">5-Step ETL Script</a>
+      <a href="#bookmarks" class="px-2.5 py-1.5 rounded-md text-sky-300/90 hover:text-white hover:bg-sky-500/10 whitespace-nowrap">Job Bookmarks</a>
+      <a href="#labs" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Hands-On Lab</a>
+      <a href="#interview" class="px-2.5 py-1.5 rounded-md text-rose-300/90 hover:text-white hover:bg-rose-500/10 whitespace-nowrap">Interview Prep</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,212,191,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(167,139,250,0.12),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">Serverless Data Integration · AWS Glue · Day 2 (25m Lecture + 20m Hands-On)</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        Understanding GlueContext, PySpark ETL Jobs, DynamicFrames &amp; Job Bookmarks
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Week 4 · Day 5 · 50 minutes · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span> · builds on <a href="Day_04_Glue_Architecture_Catalog_and_Crawlers.html" class="text-emerald-400 hover:text-emerald-300">Glue Day 1</a></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        AWS Glue wraps the distributed run behind a Python object, <span class="font-mono text-zinc-200">GlueContext</span>. You describe a read, a clean, and a write. Glue starts the workers, moves the S3 partitions, and remembers which files the next run can skip. You do not provision a Spark cluster, and you do not need Spark internals to ship this job.
+      </p>
+
+      <div class="mt-8 flex flex-wrap gap-2 text-xs">
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">db <span class="var">&lt;userid&gt;</span>-keystone-db</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">crawler <span class="var">&lt;userid&gt;</span>-sales-crawler</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">job <span class="var">&lt;userid&gt;</span>-sales-etl-job</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">role <span class="var">&lt;userid&gt;</span>-glue-service-role</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">s3://aws-de-keystone-datasets/workspace/<span class="var">&lt;userid&gt;</span>/</span>
+      </div>
+
+      <div class="mt-10 grid gap-4 md:grid-cols-3">
+        <article class="rounded-2xl border border-teal-500/35 bg-teal-950/15 p-5">
+          <p class="text-xs uppercase tracking-wide text-teal-300/90">GlueContext</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">The AWS handle. Catalog reads, DynamicFrames, and bookmarks go through it. <span class="font-mono text-xs">SparkContext</span> underneath is only the engine Glue already started.</p>
+        </article>
+        <article class="rounded-2xl border border-amber-500/35 bg-amber-950/15 p-5">
+          <p class="text-xs uppercase tracking-wide text-amber-300/90">DynamicFrame</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">A row can carry a messy type, such as <span class="font-mono text-xs">discount</span> as both <span class="font-mono text-xs">10</span> and <span class="font-mono text-xs">"15%"</span>. You resolve that before Parquet.</p>
+        </article>
+        <article class="rounded-2xl border border-violet-500/35 bg-violet-950/15 p-5">
+          <p class="text-xs uppercase tracking-wide text-violet-300/90">Job bookmark</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">A timestamp Glue stores for <span class="font-mono text-xs"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span>. It advances only when the script reaches <span class="font-mono text-xs">job.commit()</span>.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="glue-context" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-orange-300/90">1 · GlueContext anatomy</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Six lines. Then the job knows who it is.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Every Glue Spark script starts the same way. Read this block as a checklist, not as ceremony. <span class="font-mono text-zinc-200">sc</span> is the engine. <span class="font-mono text-zinc-200">GlueContext(sc)</span> is the AWS wrapper that can see the Data Catalog, build DynamicFrames, and talk to the bookmark store.
+      </p>
+
+      <div class="code-block mt-6 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-boilerplate">Copy</button>
+        <pre id="py-boilerplate"></pre>
+      </div>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">What each name is for. You will type these names again in the lab script. Keep them spelled this way.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Name</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">The line</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Plain English</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>args</code></th>
+              <td><code>getResolvedOptions(sys.argv, ["JOB_NAME"])</code></td>
+              <td>Glue launches the script with extra arguments. This line pulls out the job name. You do not hardcode <span class="font-mono"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span> inside the file. The console passes it.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>sc</code></th>
+              <td><code>SparkContext()</code></td>
+              <td>The raw distributed engine. Glue has already started a driver and workers for this run. You grab the handle. You do not pick instance types, and you do not call a cluster API.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>glueContext</code></th>
+              <td><code>GlueContext(sc)</code></td>
+              <td>The AWS wrapper around that engine. Catalog reads (<code>from_catalog</code>), DynamicFrame transforms, and job bookmarks all go through this object. Plain <code>SparkContext</code> has none of those three.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>spark</code></th>
+              <td><code>glueContext.spark_session</code></td>
+              <td>The SparkSession Glue already opened. DataFrames and Spark SQL use it. Today you keep the variable and do not build a second session with <code>SparkSession.builder</code>. A second session fights the one Glue owns.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>job</code></th>
+              <td><code>Job(glueContext)</code></td>
+              <td>The bookmark bookkeeper for this run. It is not the Spark engine and it is not the catalog.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>job.init</code></th>
+              <td><code>job.init(args["JOB_NAME"], args)</code></td>
+              <td>Load the last saved bookmark for this job name, and read whether this run is Enable, Disable, or Pause. Call it once, before any read.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>transformation_ctx</code></th>
+              <td><code>"src_sales"</code> on the source</td>
+              <td>The dictionary key Glue uses to store “how far this source got.” It is a string you invent. It must be unique inside the script and identical on the next run. Rename it and Glue treats the source as new.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row"><code>job.commit</code></th>
+              <td><code>job.commit()</code></td>
+              <td>Write the new high-watermark. Put it last, on the path that means success. If the script never reaches this line, the next run reads the old files again.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="runtime" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">2 · Job runtime</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">The driver runs the script. The workers move the files.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Pressing Run does not execute the file on your laptop. Glue starts a short-lived Spark runtime, bills it in DPUs, and tears it down when the run ends. Your Python stays on one machine, the driver. The heavy reads and writes happen on the workers.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-violet-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/glue_day02_pyspark_execution_model.png" alt="AWS Glue ETL Job Execution and Spark Architecture" class="w-full h-auto block" width="1760" height="840" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">
+          Glue Studio starts <span class="font-mono">&lt;userid&gt;-sales-etl-job</span>. The driver executes <span class="font-mono">GlueContext</span>, <span class="font-mono">job.init</span>, and <span class="font-mono">job.commit</span>. Worker DPUs read <span class="font-mono">raw/sales/</span> and write Snappy Parquet under <span class="font-mono">curated/sales/year=2026/month=12/</span>. The catalog is a lookup. The bookmark is a timestamp stored for the job, not a file you upload.
+        </figcaption>
+      </figure>
+
+      <div class="mt-8 grid gap-4 lg:grid-cols-3">
+        <article class="rounded-xl border border-teal-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Driver</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Runs the script from top to bottom. <span class="font-mono text-zinc-200">job.init</span> loads the bookmark. <span class="font-mono text-zinc-200">from_catalog</span> asks the catalog where <span class="font-mono text-zinc-200">sales</span> lives. <span class="font-mono text-zinc-200">job.commit</span> saves the new timestamp. The driver coordinates. It should not be the place every order row is looped in Python.</p>
+        </article>
+        <article class="rounded-xl border border-violet-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Workers (DPUs)</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">A G.1X worker is 1 DPU: 4 vCPU and 16 GB of memory. The lab uses 2 workers, the minimum, so the bill is 2 DPUs. They read slices of the S3 partition in parallel and write Parquet part files. They do not decide the bookmark.</p>
+        </article>
+        <article class="rounded-xl border border-amber-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">What you pay</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Spark ETL on Glue 2.0 and later is $0.44 per DPU-hour in US East, billed per second with a 1-minute minimum. Two short lab runs at 2 DPUs stay well under a dollar. The console default of 10 workers is a different bill. Confirm the <span class="font-mono text-zinc-200">ap-south-1</span> rate before you estimate one.</p>
+        </article>
+      </div>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Glue Studio’s visual editor draws four nodes. The Script tab is the Python in the next section. This lab pastes the script so you can see every line. The nodes are the same work.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Visual node</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What you select</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">The line it generates</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Data source</th>
+              <td>Data Catalog → <span class="font-mono"><span class="var">&lt;userid&gt;</span>-keystone-db</span> → table <span class="font-mono">sales</span></td>
+              <td><code>from_catalog(..., transformation_ctx="src_sales")</code></td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Resolve Choice</th>
+              <td>Cast <span class="font-mono">amount</span> to double</td>
+              <td><code>resolveChoice(specs=[("amount", "cast:double")])</code></td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Apply Mapping</th>
+              <td>Keep order_id, sku, qty, amount, status, year, month</td>
+              <td><code>apply_mapping(mappings=[...])</code></td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Data target</th>
+              <td>S3, Parquet, Snappy, partition keys year and month</td>
+              <td><code>write_dynamic_frame.from_options(...)</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="dynamicframe" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">3 · DynamicFrame vs DataFrame</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Two records. One column. Two types.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Day 4’s files are tidy: <span class="font-mono text-zinc-200">amount</span> is always a number. Real drops are not. Look at <span class="font-mono text-zinc-200">discount</span> before you learn the class names.
+      </p>
+
+      <div class="code-block mt-6 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-choice">Copy</button>
+        <pre id="json-choice"></pre>
+      </div>
+      <p class="text-xs text-zinc-500 mt-2">A DynamicFrame keeps both rows and marks <code class="font-mono">discount</code> as a choice: int or string. A DataFrame wants one type for the whole column and will not store that pair as-is.</p>
+
+      <figure class="mt-8 rounded-2xl border border-amber-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/glue_day02_dynamicframe_vs_dataframe.png" alt="AWS Glue DynamicFrame vs Apache Spark DataFrame" class="w-full h-auto block" width="1760" height="990" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">
+          Stay on the DynamicFrame while the data is messy and while you need bookmarks. Cross the bridge with <span class="font-mono">dyf.toDF()</span> only after <span class="font-mono">resolveChoice</span>. Come back with <span class="font-mono">DynamicFrame.fromDF</span> if the next write still uses the Glue catalog APIs. Spark DataFrames are a later lesson.
+        </figcaption>
+      </figure>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Use the left column for this job. The right column is what you will study after the types are already clean.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col"></th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">DynamicFrame</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">DataFrame</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Schema flexibility</th>
+              <td>Row-level. Each record can disagree. Glue records the disagreement as a choice type instead of failing the whole file.</td>
+              <td>Table-level. One column, one type, every row. A later Spark lesson covers how that schema is enforced.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Messy data</th>
+              <td><code>resolveChoice</code> casts, projects, or splits the choice before a strict format such as Parquet.</td>
+              <td>You cast or drop the bad values yourself. There is no choice type to carry both shapes.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Job bookmarks</th>
+              <td>Supported on <code>from_catalog</code> and <code>from_options</code> when the call has a stable <code>transformation_ctx</code> and the script commits.</td>
+              <td>Not supported. <code>spark.read</code> and a DataFrame produced by <code>toDF()</code> do not advance the S3 watermark.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">When to use which</th>
+              <td>This job: catalog in, clean, Parquet out, incremental. The whole script stays on DynamicFrame methods.</td>
+              <td>After the schema is a contract. One-line bridge, used later: <code>df = dyf.toDF()</code> and <code>DynamicFrame.fromDF(df, glueContext, "sales_dyf")</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="code-block mt-6 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-bridge">Copy</button>
+        <pre id="py-bridge"></pre>
+      </div>
+      <p class="text-xs text-zinc-500 mt-2">Do not put this bridge in today’s job. Reading with <code class="font-mono">spark.read</code> skips the bookmark even when Job bookmark is set to Enable in the console.</p>
+    </div>
+  </section>
+
+  <section id="etl-script" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-teal-300/90">4 · 5-step ETL script</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">One linear script for <span class="font-mono text-2xl"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span></h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        The source is the Day 4 table: <span class="font-mono text-zinc-200">order_id</span>, <span class="font-mono text-zinc-200">sku</span>, <span class="font-mono text-zinc-200">qty</span>, <span class="font-mono text-zinc-200">amount</span>, <span class="font-mono text-zinc-200">status</span>, plus partition columns <span class="font-mono text-zinc-200">year</span> and <span class="font-mono text-zinc-200">month</span>. Catalog type <span class="font-mono text-zinc-200">bigint</span> is <span class="font-mono text-zinc-200">long</span> inside a DynamicFrame. <span class="font-mono text-zinc-200">resolveChoice</span> casts <span class="font-mono text-zinc-200">amount</span> so an int in one file and a decimal in another cannot become a choice. The <span class="font-mono text-zinc-200">print</span> is the lab’s proof. Remove it when you schedule the job. <span class="font-mono text-zinc-200">count()</span> is an extra pass, and these files are tiny.
+      </p>
+
+      <ol class="mt-6 grid gap-3 md:grid-cols-5 text-sm">
+        <li class="rounded-xl border border-teal-500/30 bg-zinc-950/60 p-4"><span class="font-mono text-xs text-teal-300">1</span><p class="text-zinc-300 mt-1">from_catalog with <span class="font-mono text-xs">src_sales</span></p></li>
+        <li class="rounded-xl border border-teal-500/30 bg-zinc-950/60 p-4"><span class="font-mono text-xs text-teal-300">2</span><p class="text-zinc-300 mt-1">resolveChoice on amount</p></li>
+        <li class="rounded-xl border border-teal-500/30 bg-zinc-950/60 p-4"><span class="font-mono text-xs text-teal-300">3</span><p class="text-zinc-300 mt-1">apply_mapping</p></li>
+        <li class="rounded-xl border border-teal-500/30 bg-zinc-950/60 p-4"><span class="font-mono text-xs text-teal-300">4</span><p class="text-zinc-300 mt-1">Snappy Parquet, partitioned</p></li>
+        <li class="rounded-xl border border-teal-500/30 bg-zinc-950/60 p-4"><span class="font-mono text-xs text-teal-300">5</span><p class="text-zinc-300 mt-1">job.commit()</p></li>
+      </ol>
+
+      <div class="code-block mt-6 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-etl">Copy</button>
+        <pre id="py-etl"></pre>
+      </div>
+      <p class="text-xs text-zinc-500 mt-2">A new JSON field is invisible to <code class="font-mono">from_catalog</code> until <code class="font-mono"><span class="var">&lt;userid&gt;</span>-sales-crawler</code> updates the table. Bookmarks still see a new file’s existing columns without a recrawl, as long as the file lands in a partition the table already has.</p>
+    </div>
+  </section>
+
+  <section id="bookmarks" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-sky-300/90">5 · Job bookmarks</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">The watermark moves at commit, not at Run.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        For S3 JSON, Glue stores a timestamp per <span class="font-mono text-zinc-200">transformation_ctx</span> and compares it with each object’s <span class="font-mono text-zinc-200">LastModified</span>. Enable the feature in the console, call <span class="font-mono text-zinc-200">job.init</span> first, pass a stable <span class="font-mono text-zinc-200">transformation_ctx</span> on <span class="font-mono text-zinc-200">from_catalog</span>, and call <span class="font-mono text-zinc-200">job.commit()</span> last. Miss the commit, or change the string <span class="font-mono text-zinc-200">src_sales</span>, and the next run reads day-one files again. State is saved only when commit runs. A failed run that never reaches that line leaves the old watermark in place.
+      </p>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">The three console values. Disable is the default on a new job. The lab sets Enable. Pause is how you replay a historical window without moving the watermark.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Console mode</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What this run reads</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Watermark</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Use it when</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Enable</th>
+              <td>Objects newer than the last successful commit. The first successful run reads everything currently in the prefix, then saves the timestamp.</td>
+              <td>Moves forward at <code>job.commit()</code>.</td>
+              <td>The daily incremental load. This is the lab setting.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Disable</th>
+              <td>Every object, every run. Bookmarks are ignored.</td>
+              <td>Not updated.</td>
+              <td>A full rebuild. Write to a new prefix, or you will append duplicate Parquet next to the old part files.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Pause</th>
+              <td>The same incremental slice as Enable, or only the historical window between <code>job-bookmark-from</code> and <code>job-bookmark-to</code>. Those two values are previous run IDs, and you pass both.</td>
+              <td>Does not move. The last Enable commit stays where it was.</td>
+              <td>A historical backfill or a replay. You reprocess an older slice and leave the production watermark alone. You still have to keep the duplicate output out of the curated prefix.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mt-6 grid gap-4 md:grid-cols-2">
+        <article class="rounded-xl border border-sky-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Keep the key still</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed"><span class="font-mono text-zinc-200">src_sales</span> is the key in Glue’s bookmark state for this source. Changing it, or omitting it, starts a source Glue has never seen. Changing the S3 path or the catalog table while keeping the old key is worse: Glue applies the old timestamp to the new location and can skip files that were never read.</p>
+        </article>
+        <article class="rounded-xl border border-amber-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">LastModified, not the file name</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">A brand-new key such as <span class="font-mono text-zinc-200">sales_batch_02.json</span> is newer, so Run #2 reads it. Overwriting <span class="font-mono text-zinc-200">sales_01.json</span> also updates LastModified, so that old file is read again. Set maximum concurrency to 1. Two overlapping runs will both believe they own the watermark.</p>
+        </article>
+      </div>
+      <p class="text-sm text-zinc-400 mt-4 leading-relaxed max-w-3xl">Need every historical file under Enable again? Reset the bookmark, then run. Reset does not delete the Parquet already written. <span class="font-mono text-zinc-200">aws glue reset-job-bookmark --job-name "&lt;userid&gt;-sales-etl-job" --region ap-south-1</span>. Do not run that during the lab.</p>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-300/90">6 · Hands-on lab · 20 minutes</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Run the job twice. The second run should print 1.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        You need the Day 4 table <span class="font-mono text-zinc-200">sales</span> in <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-keystone-db</span>, with <span class="font-mono text-zinc-200">sales_01.json</span> and <span class="font-mono text-zinc-200">sales_02.json</span> under <span class="font-mono text-zinc-200">raw/sales/year=2026/month=12/</span>. Spark startup is often a couple of minutes, so save the job and start Run #1 before you write the second file. The 20 minutes cover the console work. If Run #2 is still provisioning when the clock ends, the check is the same log line when it succeeds.
+      </p>
+      <p class="mt-3 text-sm text-amber-200/90 rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 leading-relaxed">
+        Names: job <span class="font-mono"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span>, role <span class="font-mono"><span class="var">&lt;userid&gt;</span>-glue-service-role</span>. If the role is missing, or Create job returns AccessDenied, ask the trainer to create the job and then paste the script. Building the role is an IAM exercise, not part of these 20 minutes.
+      </p>
+
+      <div class="mt-8 space-y-8">
+        <article class="rounded-2xl border border-zinc-800 bg-zinc-950/40 p-5 lg:p-6">
+          <h3 class="text-lg font-semibold text-white"><span class="font-mono text-emerald-300 text-sm mr-2">Step 1 · ~8 min</span> Create the job and turn bookmarks on</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">In Glue Studio, open ETL jobs → Script editor → Spark. Paste the 5-step script. If the console asks where to store the file, use <span class="font-mono text-zinc-200">s3://aws-de-keystone-datasets/workspace/&lt;userid&gt;/scripts/sales_etl.py</span>. Save, then Run. Do not upload <span class="font-mono text-zinc-200">sales_batch_02.json</span> yet.</p>
+          <div class="mt-4 overflow-x-auto rounded-xl border border-zinc-700">
+            <table class="data-tbl">
+              <caption class="sr-only">Job settings for the lab</caption>
+              <thead>
+                <tr>
+                  <th class="bg-zinc-800 border-zinc-700" scope="col">Setting</th>
+                  <th class="bg-zinc-800 border-zinc-700" scope="col">Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th class="bg-zinc-800 border-zinc-700" scope="row">Name</th><td><span class="font-mono"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span></td></tr>
+                <tr><th class="bg-zinc-800 border-zinc-700" scope="row">IAM role</th><td><span class="font-mono"><span class="var">&lt;userid&gt;</span>-glue-service-role</span></td></tr>
+                <tr><th class="bg-zinc-800 border-zinc-700" scope="row">Glue version / language</th><td>Glue 4.0, Python 3. If the account only offers Glue 5.0, use that. The script is the same.</td></tr>
+                <tr><th class="bg-zinc-800 border-zinc-700" scope="row">Worker type / count</th><td>G.1X, 2 workers. Not the default 10.</td></tr>
+                <tr><th class="bg-zinc-800 border-zinc-700" scope="row">Job bookmark</th><td>Enable</td></tr>
+                <tr><th class="bg-zinc-800 border-zinc-700" scope="row">Max concurrency / retries / timeout</th><td>1 / 0 / 10 minutes</td></tr>
+                <tr><th class="bg-zinc-800 border-zinc-700" scope="row">Continuous logging</th><td>On, so the driver print shows up in Output logs</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="rounded-2xl border border-zinc-800 bg-zinc-950/40 p-5 lg:p-6">
+          <h3 class="text-lg font-semibold text-white"><span class="font-mono text-emerald-300 text-sm mr-2">Step 2 · ~6 min</span> Run #1 on the Day 4 files</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Wait until the run status is Succeeded. Open that run’s Output logs and find <span class="font-mono text-zinc-200">records_in_this_run</span>. With only <span class="font-mono text-zinc-200">sales_01.json</span> and <span class="font-mono text-zinc-200">sales_02.json</span>, the number is 2. Then list the curated prefix. You want Snappy Parquet part files, not the original JSON names. The bookmark is now saved, because the script reached <span class="font-mono text-zinc-200">job.commit()</span>.</p>
+          <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-ls">Copy</button>
+            <pre id="cli-ls"></pre>
+          </div>
+          <pre class="plain-out mt-3 rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-4 text-emerald-100/90">records_in_this_run 2</pre>
+        </article>
+
+        <article class="rounded-2xl border border-zinc-800 bg-zinc-950/40 p-5 lg:p-6">
+          <h3 class="text-lg font-semibold text-white"><span class="font-mono text-emerald-300 text-sm mr-2">Step 3 · ~6 min</span> Add one file and prove Run #2 skipped history</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Only after Run #1 is Succeeded, upload <span class="font-mono text-zinc-200">sales_batch_02.json</span> into the same month folder. One JSON object, same keys as Day 4, no <span class="font-mono text-zinc-200">year</span> or <span class="font-mono text-zinc-200">month</span> inside the file. Do not rewrite <span class="font-mono text-zinc-200">sales_01.json</span>. Press Run on <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span> again. If <span class="font-mono text-zinc-200">start-job-run</span> returns AccessDenied, the console Run button is the path that matters. Output logs should show <span class="font-mono text-zinc-200">records_in_this_run 1</span>.</p>
+          <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-batch">Copy</button>
+            <pre id="cli-batch"></pre>
+          </div>
+          <pre class="plain-out mt-3 rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-4 text-emerald-100/90">records_in_this_run 1</pre>
+          <p class="text-sm text-zinc-400 mt-3 leading-relaxed">The curated folder still contains Run #1’s part files. Bookmarks do not delete output. A new part file from Run #2 is expected. If the log prints 3, the watermark did not advance: confirm the run you are reading is Run #2, the status of Run #1 was Succeeded, Job bookmark is Enable, and the source still says <span class="font-mono text-zinc-200">transformation_ctx="src_sales"</span>.</p>
+        </article>
+      </div>
+
+      <div class="mt-6 rounded-xl border border-zinc-700 bg-zinc-950/60 p-5 text-sm text-zinc-400 leading-relaxed">
+        <p class="text-zinc-200 font-medium">If the job fails before the log line</p>
+        <ul class="mt-2 list-disc pl-5 space-y-1">
+          <li>EntityNotFound on the database or table: the Day 4 crawler did not create <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-keystone-db.sales</span>. Fix that before spending another DPU.</li>
+          <li>Mapped columns are all null: the catalog type does not match the mapping. Day 4 uses bigint, which this script calls <span class="font-mono text-zinc-200">long</span>. Open the table schema and match it.</li>
+          <li>Leave the Parquet in place for the next lesson. Deleting the job also deletes its bookmark. Do not reset the bookmark unless you want the following run to read every file again.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-rose-300/90">7 · Interview prep</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Three questions. Answer the trap before you add extra detail.</h2>
+      <div class="mt-8 space-y-4">
+        <details class="interview-accordion tone-easy">
+          <summary>
+            <span class="badge-easy">EASY</span>
+            <span>Why do we wrap SparkContext inside GlueContext in an AWS Glue script instead of using plain PySpark alone?</span>
+          </summary>
+          <div class="accordion-body space-y-3">
+            <p class="leading-relaxed"><code class="font-mono text-zinc-200">SparkContext</code> is the engine handle Glue already started. <code class="font-mono text-zinc-200">GlueContext(sc)</code> is what adds the AWS integrations that engine does not have: a native read of the Glue Data Catalog, schema-flexible DynamicFrames, and stateful job bookmarks. Plain PySpark can still read an S3 path. It will not track <code class="font-mono text-zinc-200">src_sales</code> for you, and it will not turn a mixed <code class="font-mono text-zinc-200">discount</code> column into a choice type you can resolve.</p>
+            <p class="rounded-lg border border-emerald-900/40 bg-emerald-950/20 p-3"><strong class="text-emerald-300">Interviewer trap:</strong> Saying it is just boilerplate. The six-line header is short because Glue hid the cluster, not because the wrapper is empty. Without GlueContext you lose the catalog connector, DynamicFrames, and job bookmarks.</p>
+          </div>
+        </details>
+
+        <details class="interview-accordion tone-medium">
+          <summary>
+            <span class="badge-medium">MEDIUM</span>
+            <span>You enabled Job Bookmarks on &lt;userid&gt;-sales-etl-job, yet every run still reprocesses all historical files in S3 from Day 1. What two code requirements are likely missing?</span>
+          </summary>
+          <div class="accordion-body space-y-3">
+            <p class="leading-relaxed">The console switch is not enough. The script still has to do two things. First, call <code class="font-mono text-zinc-200">job.commit()</code> at the end of every successful path. That is the line that stores the S3 timestamp. Second, pass a <code class="font-mono text-zinc-200">transformation_ctx</code> on the source, and never rename it. <code class="font-mono text-zinc-200">from_catalog(..., transformation_ctx="src_sales")</code> is the key Glue looks up. Omit it, or change <code class="font-mono text-zinc-200">src_sales</code> to a new string, and there is no prior state to honor. Also call <code class="font-mono text-zinc-200">job.init</code> before the read, and do not switch the read to <code class="font-mono text-zinc-200">spark.read</code>. DataFrame reads do not use the bookmark.</p>
+            <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+              <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-medium">Copy</button>
+              <pre id="py-medium"></pre>
+            </div>
+            <p class="rounded-lg border border-amber-900/40 bg-amber-950/20 p-3"><strong class="text-amber-300">Interviewer trap:</strong> Blaming S3, the crawler, or the Enable checkbox alone. The two code misses are a missing <code class="font-mono text-zinc-200">job.commit()</code>, and a missing or changed <code class="font-mono text-zinc-200">transformation_ctx</code> on the source.</p>
+          </div>
+        </details>
+
+        <details class="interview-accordion tone-hard">
+          <summary>
+            <span class="badge-hard">HARD</span>
+            <span>Your raw JSON files contain a discount field that is an integer (10) in some records and a string ("15%") in others. Glue infers a choice type (int, string). What happens if you write that DynamicFrame directly to Parquet without calling resolveChoice(), and how do you fix it?</span>
+          </summary>
+          <div class="accordion-body space-y-3">
+            <p class="leading-relaxed">Parquet stores one static type per column. An unresolved choice is written as a struct, so the single <code class="font-mono text-zinc-200">discount</code> column splits into <code class="font-mono text-zinc-200">discount.int</code> and <code class="font-mono text-zinc-200">discount.string</code>. The row with <code class="font-mono text-zinc-200">10</code> fills the int field. The row with <code class="font-mono text-zinc-200">"15%"</code> fills the string field. The other side is null. Downstream SQL then has two fields where the contract asked for one.</p>
+            <p class="leading-relaxed">Fix it on the DynamicFrame before <code class="font-mono text-zinc-200">write_dynamic_frame</code>. <code class="font-mono text-zinc-200">cast:double</code> collapses the choice to one numeric column. <code class="font-mono text-zinc-200">make_cols</code> keeps both original forms on purpose, as <code class="font-mono text-zinc-200">discount_int</code> and <code class="font-mono text-zinc-200">discount_string</code> (underscores, not the accidental struct).</p>
+            <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+              <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-hard">Copy</button>
+              <pre id="py-hard"></pre>
+            </div>
+            <p class="leading-relaxed"><code class="font-mono text-zinc-200">cast:double</code> does not understand a percent sign. <code class="font-mono text-zinc-200">"15%"</code> becomes null, not <code class="font-mono text-zinc-200">15.0</code>. Stripping the <code class="font-mono text-zinc-200">%</code> is a later transform. For this question, the required fix is <code class="font-mono text-zinc-200">resolveChoice</code> before the Parquet write.</p>
+            <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Writing the DynamicFrame straight to Parquet and expecting one <code class="font-mono text-zinc-200">discount</code> column. Glue splits the choice into <code class="font-mono text-zinc-200">discount.int</code> and <code class="font-mono text-zinc-200">discount.string</code>. Call <code class="font-mono text-zinc-200">dyf.resolveChoice(specs=[("discount", "cast:double")])</code>, or use <code class="font-mono text-zinc-200">"make_cols"</code>, before the write.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 4 · Day 5 · GlueContext, DynamicFrames, and job bookmarks ·
+  <a href="Day_04_Glue_Architecture_Catalog_and_Crawlers.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← Glue Day 1</a>
+  ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 4 index</a>
+  ·
+  <a href="Day_06_Glue_Workflows_Triggers_and_Cost.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Glue Day 3 →</a>
+  <p class="mt-2 text-zinc-600">The driver runs the script. The workers move S3. The bookmark moves only at job.commit().</p>
+</footer>
+
+<script>
+(function () {
+  const PY_BOILERPLATE = [
+    'import sys',
+    'from awsglue.utils import getResolvedOptions',
+    'from pyspark.context import SparkContext',
+    'from awsglue.context import GlueContext',
+    'from awsglue.job import Job',
+    '',
+    'args = getResolvedOptions(sys.argv, ["JOB_NAME"])',
+    '',
+    'sc = SparkContext()                          # engine handle Glue already started',
+    'glueContext = GlueContext(sc)                # catalog, DynamicFrames, bookmarks',
+    'spark = glueContext.spark_session            # keep it; do not open a second session',
+    'job = Job(glueContext)',
+    'job.init(args["JOB_NAME"], args)             # load the last watermark',
+    '',
+    '# transforms use a stable transformation_ctx, for example "src_sales"',
+    '',
+    'job.commit()                                 # save the new watermark'
+  ].join('\n');
+
+  const JSON_CHOICE = [
+    '{"order_id": 1001, "discount": 10}',
+    '{"order_id": 1003, "discount": "15%"}'
+  ].join('\n');
+
+  const PY_BRIDGE = [
+    'from awsglue.dynamicframe import DynamicFrame',
+    '',
+    'df = dyf.toDF()',
+    'back = DynamicFrame.fromDF(df, glueContext, "sales_dyf")'
+  ].join('\n');
+
+  const PY_ETL = [
+    'import sys',
+    'from awsglue.transforms import *',
+    'from awsglue.utils import getResolvedOptions',
+    'from pyspark.context import SparkContext',
+    'from awsglue.context import GlueContext',
+    'from awsglue.job import Job',
+    '',
+    'args = getResolvedOptions(sys.argv, ["JOB_NAME"])',
+    'sc = SparkContext()',
+    'glueContext = GlueContext(sc)',
+    'spark = glueContext.spark_session',
+    'job = Job(glueContext)',
+    'job.init(args["JOB_NAME"], args)',
+    '',
+    '# 1. Read the Day 4 catalog table. Bookmarks key off src_sales.',
+    'raw = glueContext.create_dynamic_frame.from_catalog(',
+    '    database="<userid>-keystone-db",',
+    '    table_name="sales",',
+    '    transformation_ctx="src_sales",',
+    ')',
+    '',
+    '# 2. One numeric type for amount before any strict write.',
+    'resolved = raw.resolveChoice(',
+    '    specs=[("amount", "cast:double")],',
+    '    transformation_ctx="resolve_amount",',
+    ')',
+    '',
+    '# 3. Catalog bigint is "long" on a DynamicFrame.',
+    'mapped = resolved.apply_mapping(',
+    '    mappings=[',
+    '        ("order_id", "long", "order_id", "long"),',
+    '        ("sku", "string", "sku", "string"),',
+    '        ("qty", "long", "qty", "long"),',
+    '        ("amount", "double", "amount", "double"),',
+    '        ("status", "string", "status", "string"),',
+    '        ("year", "string", "year", "string"),',
+    '        ("month", "string", "month", "string"),',
+    '    ],',
+    '    transformation_ctx="map_sales",',
+    ')',
+    '',
+    'print("records_in_this_run", mapped.count())',
+    '',
+    '# 4. Partitioned Snappy Parquet. year and month come from the catalog.',
+    'glueContext.write_dynamic_frame.from_options(',
+    '    frame=mapped,',
+    '    connection_type="s3",',
+    '    connection_options={',
+    '        "path": "s3://aws-de-keystone-datasets/workspace/<userid>/curated/sales/",',
+    '        "partitionKeys": ["year", "month"],',
+    '    },',
+    '    format="parquet",',
+    '    format_options={"compression": "snappy"},',
+    '    transformation_ctx="sink_sales",',
+    ')',
+    '',
+    '# 5. Persist the S3 high-watermark. Skip this and Run #2 rereads Day 1.',
+    'job.commit()'
+  ].join('\n');
+
+  const CLI_LS = [
+    'aws s3 ls "s3://aws-de-keystone-datasets/workspace/<userid>/curated/sales/year=2026/month=12/" --region ap-south-1'
+  ].join('\n');
+
+  const CLI_BATCH = [
+    "cat > sales_batch_02.json <<'EOF'",
+    '{"order_id": 1003, "sku": "PEN-09", "qty": 3, "amount": 75.0, "status": "placed"}',
+    'EOF',
+    '',
+    'aws s3 cp sales_batch_02.json "s3://aws-de-keystone-datasets/workspace/<userid>/raw/sales/year=2026/month=12/sales_batch_02.json" --region ap-south-1',
+    '',
+    'aws glue start-job-run --job-name "<userid>-sales-etl-job" --region ap-south-1'
+  ].join('\n');
+
+  const PY_MEDIUM = [
+    'job.init(args["JOB_NAME"], args)',
+    '',
+    'raw = glueContext.create_dynamic_frame.from_catalog(',
+    '    database="<userid>-keystone-db",',
+    '    table_name="sales",',
+    '    transformation_ctx="src_sales",  # keep this string forever',
+    ')',
+    '',
+    'job.commit()  # without this line the watermark never moves'
+  ].join('\n');
+
+  const PY_HARD = [
+    '# one numeric column; "15%" becomes null, not 15.0',
+    'dyf = dyf.resolveChoice(specs=[("discount", "cast:double")])',
+    '',
+    '# or keep both original forms as discount_int and discount_string',
+    'dyf = dyf.resolveChoice(specs=[("discount", "make_cols")])'
+  ].join('\n');
+
+  const GOLD = '&lt;userid&gt;';
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function gold(html) {
+    return html.split(GOLD).join('<span class="var">' + GOLD + '</span>');
+  }
+
+  function highlightPy(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (chunk) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(chunk); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/\b(?:True|False|None)\b/g, '<span class="tok-bool">$&</span>');
+      t = t.replace(/\b(?:and|as|break|class|continue|def|del|elif|else|except|finally|for|from|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield|if)\b/g, '<span class="tok-cmd">$&</span>');
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function highlightJson(raw) {
+    const esc = escapeHtml(raw);
+    return esc.replace(/"(?:\\.|[^"\\])*"(?:\s*:)?|\b(?:true|false|null)\b/g, (m) => {
+      if (m === 'true' || m === 'false' || m === 'null') return '<span class="tok-bool">' + m + '</span>';
+      const colon = m.match(/\s*:$/);
+      if (colon) return '<span class="tok-key">' + m.slice(0, m.length - colon[0].length) + '</span>' + colon[0];
+      return '<span class="tok-str">' + m + '</span>';
+    });
+  }
+
+  function highlightCli(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/^\s*#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/(^|\s)(--[\w-]+)/g, '$1<span class="tok-flag">$2</span>');
+      t = t.replace(/^(aws|cat)\b/, '<span class="tok-cmd">$1</span>');
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function fill(id, raw, lang) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    const html = lang === 'json' ? highlightJson(raw) : lang === 'cli' ? highlightCli(raw) : highlightPy(raw);
+    el.innerHTML = gold(html);
+  }
+
+  fill('py-boilerplate', PY_BOILERPLATE, 'py');
+  fill('json-choice', JSON_CHOICE, 'json');
+  fill('py-bridge', PY_BRIDGE, 'py');
+  fill('py-etl', PY_ETL, 'py');
+  fill('cli-ls', CLI_LS, 'cli');
+  fill('cli-batch', CLI_BATCH, 'cli');
+  fill('py-medium', PY_MEDIUM, 'py');
+  fill('py-hard', PY_HARD, 'py');
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = document.getElementById(btn.getAttribute('data-copy-from'));
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      const flash = (label) => {
+        btn.textContent = label;
+        btn.classList.toggle('is-copied', label === 'Copied!');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1400);
+      };
+      const fallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '0';
+        ta.style.top = '0';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+        ta.remove();
+        if (ok) { flash('Copied!'); return; }
+        if (el) {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        flash('Press Ctrl+C');
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash('Copied!')).catch(fallback);
+        return;
+      }
+      fallback();
+    });
+  });
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) bump(s.id); });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>

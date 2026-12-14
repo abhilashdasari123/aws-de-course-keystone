@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Week 4 Day 3: S3 to SQS to Lambda capstone, ReportBatchItemFailures, visibility timeout tuning, error handling, idempotency, and an order-validation lab.">
+<title>Day 3 — S3 → SQS → Lambda: Batch Failures, Errors &amp; a Validation Pipeline | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; scroll-padding-top: 7.5rem; }
+  @media (max-width: 720px) { html { scroll-padding-top: 12rem; } }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre, pre.plain-out {
+    white-space: pre;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    margin: 0;
+    color: #d4d4d8;
+    font-variant-ligatures: none;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  .var { color: #fde68a; background: rgba(251, 191, 36, 0.16); border-radius: 3px; padding: 0 0.12rem; }
+  .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+  .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; }
+  .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+  .data-tbl td { font-size: 0.78rem; }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+  details.interview-accordion > summary {
+    padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+    display: flex; align-items: flex-start; gap: 0.75rem;
+  }
+  details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+  details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+  details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+  .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+  .badge-medium { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(69 26 3 / 0.5); color: rgb(251 191 36); border: 1px solid rgb(245 158 11 / 0.4); flex-shrink: 0; }
+  .badge-hard { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(76 5 25 / 0.45); color: rgb(251 113 133); border: 1px solid rgb(244 63 94 / 0.4); flex-shrink: 0; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+  .flow { display: flex; flex-direction: column; align-items: stretch; gap: 0.5rem; }
+  .flow-arrow { color: rgb(113 113 122); text-align: center; font-size: 1.1rem; line-height: 1; }
+  .flow-arrow::before { content: '↓'; }
+  @media (min-width: 768px) {
+    .flow { flex-direction: row; align-items: center; }
+    .flow > .flow-box { flex: 1 1 0; }
+    .flow-arrow::before { content: '→'; }
+  }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 4 day list">
+          Week 4 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">3</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../aws-de-course-keystone/index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="Day_02_Lambda_Architecture_Triggers_and_Python.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Prev: Lambda Day 2</a>
+      <a href="#pipeline" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">S3 → SQS → Lambda</a>
+      <a href="#sqs-event" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">SQS Event Shape</a>
+      <a href="#partial-batch" class="px-2.5 py-1.5 rounded-md text-teal-300/90 hover:text-white hover:bg-teal-500/10 whitespace-nowrap">Partial Batch Failures</a>
+      <a href="#tuning" class="px-2.5 py-1.5 rounded-md text-sky-300/90 hover:text-white hover:bg-sky-500/10 whitespace-nowrap">Tuning &amp; Concurrency</a>
+      <a href="#errors" class="px-2.5 py-1.5 rounded-md text-rose-300/90 hover:text-white hover:bg-rose-500/10 whitespace-nowrap">Error Handling</a>
+      <a href="#idempotency" class="px-2.5 py-1.5 rounded-md text-lime-300/90 hover:text-white hover:bg-lime-500/10 whitespace-nowrap">Idempotency</a>
+      <a href="#labs" class="px-2.5 py-1.5 rounded-md text-cyan-300/90 hover:text-white hover:bg-cyan-500/10 whitespace-nowrap">Hands-On Lab</a>
+      <a href="#interview" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Interview Prep</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(52,211,153,0.12),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(96,165,250,0.1),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">Week 4 capstone · SQS + Lambda · Day 3 (25m Lecture + 25m Hands-On)</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        S3 → SQS → Lambda: Partial Batch Failures, Error Handling &amp; a Validation Pipeline
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Week 4 · Day 3 · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        Days 1 and 2 taught the pieces: a queue that holds work and retries, and a Lambda that reacts to events. Today you wire them into one pipeline. S3 stays the system of record for files; SQS absorbs bursts and isolates poison messages; Lambda validates each order file before anything expensive runs downstream.
+      </p>
+
+      <div class="mt-10 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6">
+        <p class="text-xs uppercase tracking-wide text-zinc-500 mb-4">What you will ship by the end of class</p>
+        <ul class="grid gap-3 md:grid-cols-3 text-sm text-zinc-300">
+          <li class="rounded-xl border border-violet-500/35 bg-violet-950/15 p-4"><strong class="text-white">Architecture</strong><br>A diagram you can whiteboard: upload, queue, worker, DLQ.</li>
+          <li class="rounded-xl border border-teal-500/35 bg-teal-950/15 p-4"><strong class="text-white">Handler</strong><br><code class="font-mono text-xs">ReportBatchItemFailures</code> so one bad file does not retry the whole batch.</li>
+          <li class="rounded-xl border border-sky-500/35 bg-sky-950/15 p-4"><strong class="text-white">Operations</strong><br>Visibility timeout ≥ 6× Lambda timeout, a DLQ alarm, and idempotent writes.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="pipeline" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">1 · End-to-end pipeline</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Why put SQS between S3 and Lambda?</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        An S3 notification can call Lambda directly (Day 2). That is fine for low volume. When hundreds of files land in a minute, or when downstream work must be rate-limited, you route S3 events to a queue first. The file is already durable in S3; the queue holds a <em>pointer</em> to that file until a worker acknowledges success.
+      </p>
+
+      <div class="mt-8 flow" aria-label="S3 to SQS to Lambda pipeline">
+        <div class="flow-box rounded-xl border border-amber-500/40 bg-amber-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-amber-300/80">Amazon S3</p>
+          <p class="text-sm text-white mt-1">ObjectCreated on <span class="font-mono text-xs">workspace/&lt;userid&gt;/raw/</span></p>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-lime-500/40 bg-lime-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-lime-300/80">Amazon SQS</p>
+          <p class="text-sm text-white mt-1">Standard queue + DLQ · buffers bursts</p>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-orange-500/40 bg-orange-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-orange-300/80">Lambda (poller)</p>
+          <p class="text-sm text-white mt-1">Batch of messages · validate JSON orders</p>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-box rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-emerald-300/80">Silver / downstream</p>
+          <p class="text-sm text-white mt-1">Glue, Athena partition, alert — only after validation</p>
+        </div>
+      </div>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-2">
+        <article class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Compared with S3 → Lambda direct</h3>
+          <ul class="mt-3 space-y-2 text-sm text-zinc-400 leading-relaxed list-disc pl-5">
+            <li><strong class="text-zinc-200">Backpressure:</strong> the queue grows while workers catch up; S3 does not throttle your uploads.</li>
+            <li><strong class="text-zinc-200">Poison isolation:</strong> after <code class="font-mono">maxReceiveCount</code>, bad messages move to a DLQ without blocking the main line.</li>
+            <li><strong class="text-zinc-200">Concurrency control:</strong> cap concurrent Lambda invocations on the event source mapping so a database or API is not hammered.</li>
+          </ul>
+        </article>
+        <article class="rounded-xl border border-rose-500/30 bg-rose-950/15 p-5">
+          <h3 class="font-semibold text-white">Shared training bucket rule</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">In production the trainer wires S3 → your queue with a prefix of <code class="font-mono">workspace/&lt;userid&gt;/raw/</code>. In today's lab you <strong class="text-zinc-200">enqueue the same JSON body with boto3</strong> (Day 1 pattern), so no one overwrites another student's bucket notification. Never replace the whole bucket notification configuration from the CLI on <code class="font-mono">aws-de-keystone-datasets</code>.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="sqs-event" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">2 · Event shape</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">What Lambda receives from an SQS trigger</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        With an SQS event source mapping, <code class="font-mono text-zinc-200">event["Records"]</code> is a list of <strong class="text-zinc-200">SQS messages</strong>, not S3 records. Each record has <code class="font-mono">messageId</code>, <code class="font-mono">receiptHandle</code>, and a string <code class="font-mono">body</code>. When the producer is S3, that body is the full S3 notification JSON you saw on Day 1—parse it with <code class="font-mono">json.loads(record["body"])</code>, then read the nested S3 key and decode it with <code class="font-mono">urllib.parse.unquote_plus</code> (Day 2).
+      </p>
+
+      <span class="text-zinc-500 text-xs mt-6 block">Sketch of one record in the batch:</span>
+      <div class="code-block mt-2 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-sqs-event">Copy</button>
+        <pre id="json-sqs-event"></pre>
+      </div>
+
+      <p class="mt-6 text-sm text-zinc-300 rounded-lg border border-amber-500/30 bg-amber-950/20 px-4 py-3 max-w-4xl"><strong class="text-amber-300">Common bug:</strong> calling <code class="font-mono">record["s3"]</code> on an SQS-triggered function. The S3 fields live inside <code class="font-mono">json.loads(record["body"])["Records"][0]["s3"]</code>.</p>
+    </div>
+  </section>
+
+  <section id="partial-batch" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-teal-300/90">3 · Partial batch failures</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1"><code class="font-mono text-xl">ReportBatchItemFailures</code>: retry only what broke</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Without partial batch response, if <em>one</em> message in a batch of ten raises an error, Lambda treats the whole batch as failed. All ten become visible again and may run twice. Turn on <strong class="text-zinc-200">Report batch item failures</strong> on the event source mapping, return <code class="font-mono">{"batchItemFailures": [{"itemIdentifier": "&lt;messageId&gt;"}]}</code>, and Lambda deletes the successes and retries only the listed ids.
+      </p>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Handler outcome vs what SQS does (with ReportBatchItemFailures enabled).</caption>
+          <thead>
+            <tr><th scope="col">Your return</th><th scope="col">Successful messages in batch</th><th scope="col">Failed messages</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="font-semibold text-zinc-100">Empty <code class="font-mono">batchItemFailures</code></td><td>Deleted from queue</td><td>—</td></tr>
+            <tr><td class="font-semibold text-zinc-100">Some ids in <code class="font-mono">batchItemFailures</code></td><td>Deleted</td><td>Return to queue (receive count increments)</td></tr>
+            <tr><td class="font-semibold text-zinc-100">Unhandled exception (feature off or raise)</td><td>Not deleted</td><td>Entire batch retries</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="text-zinc-400 mt-6 max-w-3xl text-sm leading-relaxed">Production-style validator used in the lab: download only small JSON orders, check required fields, append a line to a validation log in S3, and collect failures by <code class="font-mono">messageId</code>.</p>
+      <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-handler">Copy</button>
+        <pre id="py-handler"></pre>
+      </div>
+
+      <p class="mt-4 text-sm text-zinc-300 rounded-lg border border-teal-500/30 bg-teal-950/20 px-4 py-3 max-w-4xl"><strong class="text-teal-300">Validation vs poison:</strong> a schema error (missing <code class="font-mono">order_id</code>) should go to <code class="font-mono">batchItemFailures</code> so it retries until <code class="font-mono">maxReceiveCount</code>, then the DLQ. A bug in your code that crashes every message should fail fast in testing, not in production.</p>
+    </div>
+  </section>
+
+  <section id="tuning" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-sky-300/90">4 · Tuning</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Batch size, batch window, concurrency &amp; visibility timeout</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        These four knobs must agree. If the function times out at 60 seconds but the queue hides messages for only 30, another worker can pick up the same batch while the first is still running.
+      </p>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Recommended starting points for this week's order-validation worker.</caption>
+          <thead>
+            <tr><th scope="col">Setting</th><th scope="col">Where</th><th scope="col">Lab value</th><th scope="col">Why</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="font-semibold text-zinc-100">Lambda timeout</td><td>Function configuration</td><td>30 s</td><td>Enough for cold start + <code class="font-mono">get_object</code> on small JSON</td></tr>
+            <tr><td class="font-semibold text-zinc-100">Queue visibility timeout</td><td>SQS queue attributes</td><td>180 s (6 × 30)</td><td>Room for Lambda retries while messages stay hidden</td></tr>
+            <tr><td class="font-semibold text-zinc-100">Batch size</td><td>Event source mapping</td><td>5</td><td>Easier to see partial failure in logs than with 10</td></tr>
+            <tr><td class="font-semibold text-zinc-100">Maximum concurrency</td><td>Event source mapping</td><td>2 (optional)</td><td>Simulates protecting a downstream API or DB</td></tr>
+            <tr><td class="font-semibold text-zinc-100">maxReceiveCount</td><td>Redrive policy</td><td>3</td><td>Same as Day 1 DLQ demo</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="mt-6 text-sm text-zinc-400 leading-relaxed max-w-3xl">CLI to enable partial batch failures on an existing mapping (replace ARNs and UUID):</p>
+      <div class="code-block mt-2 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-esm">Copy</button>
+        <pre id="cli-esm"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="errors" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-rose-300/90">5 · Error handling</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Three different “DLQ” ideas — do not mix them up</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Interviews love this topic. Each layer retries differently.
+      </p>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-3 text-sm">
+        <div class="rounded-xl border border-lime-500/35 bg-lime-950/15 p-5">
+          <h3 class="font-semibold text-white">SQS redrive (queue DLQ)</h3>
+          <p class="text-zinc-400 mt-2 leading-relaxed">Message exceeded <code class="font-mono">maxReceiveCount</code>. Lambda deleted successful siblings; this one kept failing. <strong class="text-zinc-200">Fix the data or code, then redrive.</strong></p>
+        </div>
+        <div class="rounded-xl border border-orange-500/35 bg-orange-950/15 p-5">
+          <h3 class="font-semibold text-white">Lambda async failure destination</h3>
+          <p class="text-zinc-400 mt-2 leading-relaxed">For <strong class="text-zinc-200">asynchronous</strong> invokes (S3 → Lambda direct, EventBridge). After internal retries, Lambda sends the event to SNS, SQS, or EventBridge. Not used for the SQS poller model.</p>
+        </div>
+        <div class="rounded-xl border border-violet-500/35 bg-violet-950/15 p-5">
+          <h3 class="font-semibold text-white">Lambda function DLQ (legacy)</h3>
+          <p class="text-zinc-400 mt-2 leading-relaxed">An old setting on the function for async failures. Prefer <strong class="text-zinc-200">on-failure destinations</strong> for new designs. SQS-triggered functions rely on the queue's redrive policy.</p>
+        </div>
+      </div>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Retries: async S3 push vs SQS event source mapping.</caption>
+          <thead>
+            <tr><th scope="col">Trigger</th><th scope="col">Who retries?</th><th scope="col">Typical behaviour</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="font-semibold text-zinc-100">S3 → Lambda (async)</td><td>Lambda service</td><td>2 retries (~1 min, ~2 min), then on-failure destination if set</td></tr>
+            <tr><td class="font-semibold text-zinc-100">SQS → Lambda (poller)</td><td>SQS visibility + receive count</td><td>Failed messages become visible again; successes deleted when batch reports correctly</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="mt-6 text-sm text-zinc-300 rounded-lg border border-rose-500/30 bg-rose-950/20 px-4 py-3 max-w-4xl"><strong class="text-rose-300">Operate it:</strong> CloudWatch alarm on <code class="font-mono">ApproximateNumberOfMessagesVisible</code> for <code class="font-mono">&lt;userid&gt;-s3-events-dlq</code>. A non-zero count means a file never validated.</p>
+    </div>
+  </section>
+
+  <section id="idempotency" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-lime-300/90">6 · Idempotency</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">At-least-once delivery: design for duplicates</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        S3 event notifications and SQS are <strong class="text-zinc-200">at-least-once</strong>. The same file can produce two events; a retried message can run your handler twice. Make side effects safe:
+      </p>
+      <ul class="mt-4 max-w-3xl space-y-2 text-sm text-zinc-400 list-disc pl-5 leading-relaxed">
+        <li><strong class="text-zinc-200">Deterministic output keys:</strong> write <code class="font-mono">curated/&lt;order_id&gt;.json</code> or merge into a partition with overwrite, not <code class="font-mono">output-{uuid}.json</code> on every retry.</li>
+        <li><strong class="text-zinc-200">DynamoDB conditional put:</strong> store processed <code class="font-mono">order_id</code> with <code class="font-mono">attribute_not_exists(pk)</code> before heavy work.</li>
+        <li><strong class="text-zinc-200">Validation log append:</strong> in the lab, duplicate log lines are acceptable; in production you would dedupe on <code class="font-mono">order_id</code> in the log or use a table.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-cyan-300/90">7 · Hands-on lab</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Guided lab (25 minutes): SQS-triggered order validator</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        You reuse the queue names from Day 1 (<code class="font-mono text-zinc-200">&lt;userid&gt;-s3-events</code> and <code class="font-mono text-zinc-200">&lt;userid&gt;-s3-events-dlq</code>), deploy <code class="font-mono text-zinc-200">&lt;userid&gt;-sqs-order-validator</code>, and enqueue one good and one poison message. Replace every gold <span class="var font-mono">&lt;userid&gt;</span>. Region: <span class="font-mono">ap-south-1</span>.
+      </p>
+
+      <div class="mt-6 grid gap-4 md:grid-cols-2">
+        <div class="rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 text-sm text-zinc-300">
+          <strong class="text-emerald-300">Access:</strong> same as Day 2—you create <code class="font-mono">&lt;userid&gt;-sqs-order-validator</code>, attach the SQS trigger with <strong class="text-zinc-200">Report batch item failures</strong>, and run the enqueue script in CloudShell.
+        </div>
+        <div class="rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 text-sm text-zinc-300">
+          <strong class="text-emerald-300">Prerequisite:</strong> upload real JSON orders under <code class="font-mono">workspace/&lt;userid&gt;/raw/</code> (Day 2 sample files work). The poison message will point at a key that does not exist or at invalid JSON in S3.
+        </div>
+      </div>
+
+      <ol class="mt-8 space-y-6 max-w-4xl">
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 1</span>Create or reuse queues</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Run the Day 1 demo script to create both queues, but set <code class="font-mono">VisibilityTimeout</code> to <strong class="text-zinc-200">180</strong> instead of 5. Keep <code class="font-mono">maxReceiveCount: 3</code>.</p>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 2</span>Create the Lambda function</p>
+          <ul class="text-sm text-zinc-400 mt-2 space-y-1 list-disc pl-5">
+            <li>Name: <code class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sqs-order-validator</code></li>
+            <li>Runtime Python 3.12 · role <code class="font-mono"><span class="var">&lt;userid&gt;</span>-lambda-role</code> (S3 workspace + your <code class="font-mono">&lt;userid&gt;-*</code> queues + logs)</li>
+            <li>Timeout <strong class="text-zinc-200">30 s</strong> · memory <strong class="text-zinc-200">256 MB</strong></li>
+            <li>Environment: <code class="font-mono">VALIDATION_LOG_PREFIX=workspace/&lt;userid&gt;/validation/</code></li>
+          </ul>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 3</span>Paste the handler from section 3 and deploy</p>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 4</span>Add the SQS trigger</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Trigger → your main queue. Batch size <strong class="text-zinc-200">5</strong>. Enable <strong class="text-zinc-200">Report batch item failures</strong>. Optional: set maximum concurrency to <strong class="text-zinc-200">2</strong>.</p>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 5</span>Enqueue test messages (CloudShell)</p>
+          <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-enqueue">Copy</button>
+            <pre id="py-enqueue"></pre>
+          </div>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 6</span>Verify in CloudWatch and S3</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Logs should show one <code class="font-mono">validated</code> line and one message id in <code class="font-mono">batchItemFailures</code>. After three receives, the poison message appears in the DLQ. A validation log object should land under <code class="font-mono">workspace/&lt;userid&gt;/validation/</code> for the good order only.</p>
+          <pre class="plain-out mt-3 rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-4 text-emerald-100/90">[INFO] validated order_id=1001 key=workspace/&lt;userid&gt;/raw/dt=2026-12-09/order 1001.json
+[INFO] batch_item_failures=1 ids=['a1b2c3d4-…']</pre>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 7</span>Clean up</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Remove the event source mapping, delete the function, purge or delete queues, and remove test validation objects if you no longer need them.</p>
+        </li>
+      </ol>
+      <p class="mt-6 text-sm text-zinc-300 rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 max-w-4xl"><strong class="text-emerald-300">Done when:</strong> you can explain why the good message left the queue once while the bad one reached the DLQ, and you can point to the six-times visibility timeout on the queue.</p>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-4 border-t border-zinc-800 bg-zinc-900/30" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-400/90">8 · Interview prep</span>
+      <h2 class="text-2xl font-bold text-white mt-1">Daily interview prep</h2>
+      <p class="text-sm text-zinc-500 mt-2 max-w-3xl">Answer out loud, then open the card.</p>
+
+      <details class="interview-accordion mt-8 max-w-4xl">
+        <summary>
+          <span class="badge-easy">EASY</span>
+          <span>What is a dead-letter queue in an SQS pipeline?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> A separate queue that holds messages the main queue gave up on after <code class="font-mono">maxReceiveCount</code> failed processing attempts. It is configured with a redrive policy on the source queue. Operators inspect, fix, and redrive messages back to the main queue.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-medium">MEDIUM</span>
+          <span>How do retries differ for asynchronous S3 → Lambda invocations vs SQS-triggered Lambda?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> S3 pushes to Lambda asynchronously. Lambda's service retries twice with backoff, then optionally sends to an on-failure destination. SQS-triggered Lambda uses an event source mapping: successes are deleted when you return the correct batch response; failures change visibility and increment receive count until redrive to the DLQ. There is no Lambda-internal “two retries” for the poller model—the queue owns retry semantics.</p>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Saying SQS messages are deleted on any exception. Without partial batch reporting, the whole batch is retried; with it, only listed message ids are.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-medium">MEDIUM</span>
+          <span>Why should the SQS visibility timeout be at least six times the Lambda function timeout?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> While Lambda processes a batch, those messages are hidden. If the function fails or is throttled, Lambda may retry the batch before the work finishes elsewhere. AWS recommends visibility timeout ≥ 6 × function timeout so messages stay invisible long enough for retries and backoff without another consumer processing duplicates.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-hard">HARD</span>
+          <span>How do you make a Lambda ETL step idempotent when S3 events and SQS can deliver the same file twice?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> Treat every run as a retry. Use a stable natural key (<code class="font-mono">order_id</code>, <code class="font-mono">s3://bucket/key</code> etag) in a DynamoDB conditional write or as the output S3 key so a second run overwrites the same object instead of creating a duplicate. Make downstream steps merge or partition by that key. Log the <code class="font-mono">aws_request_id</code> for audit, but dedupe on business keys, not request id.</p>
+          <p><strong class="text-zinc-300">Python pattern:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-idempotent">Copy</button>
+            <pre id="py-idempotent"></pre>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 4 · Day 3 · S3 → SQS → Lambda capstone ·
+  <a href="Day_02_Lambda_Architecture_Triggers_and_Python.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← Lambda Day 2</a>
+  ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 4 index</a>
+  <p class="mt-2 text-zinc-600">Decouple with a queue, delete successes explicitly, and let the DLQ hold what you could not fix automatically.</p>
+</footer>
+
+<script>
+(function () {
+  const JSON_SQS_EVENT = `{
+  "Records": [
+    {
+      "messageId": "a1b2c3d4-5678-90ab-cdef-EXAMPLE11111111",
+      "receiptHandle": "AQEBwJnKyrHigUMZj6rYigCgxlaS3SLy0a...",
+      "body": "{\\"Records\\":[{\\"eventSource\\":\\"aws:s3\\",\\"s3\\":{\\"bucket\\":{\\"name\\":\\"aws-de-keystone-datasets\\"},\\"object\\":{\\"key\\":\\"workspace/<userid>/raw/dt%3D2026-12-09/order+1001.json\\"}}}]}",
+      "attributes": { "ApproximateReceiveCount": "1" },
+      "eventSource": "aws:sqs",
+      "eventSourceARN": "arn:aws:sqs:ap-south-1:123456789012:<userid>-s3-events",
+      "awsRegion": "ap-south-1"
+    }
+  ]
+}`;
+
+  const PY_HANDLER = [
+    'import json',
+    'import logging',
+    'import os',
+    'import urllib.parse',
+    '',
+    'import boto3',
+    '',
+    'logger = logging.getLogger()',
+    'logger.setLevel(os.environ.get("LOG_LEVEL", "INFO"))',
+    '',
+    's3 = boto3.client("s3")',
+    'LOG_PREFIX = os.environ["VALIDATION_LOG_PREFIX"]',
+    'REQUIRED = ("order_id", "items", "total")',
+    '',
+    '',
+    'def validate_order(doc):',
+    '    for field in REQUIRED:',
+    '        if field not in doc:',
+    '            raise ValueError(f"missing {field}")',
+    '    if not isinstance(doc["items"], list) or len(doc["items"]) < 1:',
+    '        raise ValueError("items must be a non-empty list")',
+    '',
+    '',
+    'def lambda_handler(event, context):',
+    '    failures = []',
+    '    for record in event.get("Records", []):',
+    '        msg_id = record["messageId"]',
+    '        try:',
+    '            s3_event = json.loads(record["body"])',
+    '            raw_key = s3_event["Records"][0]["s3"]["object"]["key"]',
+    '            bucket = s3_event["Records"][0]["s3"]["bucket"]["name"]',
+    '            key = urllib.parse.unquote_plus(raw_key)',
+    '',
+    '            obj = s3.get_object(Bucket=bucket, Key=key)',
+    '            doc = json.loads(obj["Body"].read())',
+    '            validate_order(doc)',
+    '',
+    '            log_key = f"{LOG_PREFIX}{doc[\'order_id\']}.json"',
+    '            s3.put_object(',
+    '                Bucket=bucket,',
+    '                Key=log_key,',
+    '                Body=json.dumps({"status": "validated", "key": key, "order_id": doc["order_id"]}).encode(),',
+    '                ContentType="application/json",',
+    '            )',
+    '            logger.info("validated order_id=%s key=%s", doc["order_id"], key)',
+    '        except Exception as exc:',
+    '            logger.warning("failed messageId=%s error=%s", msg_id, exc)',
+    '            failures.append({"itemIdentifier": msg_id})',
+    '',
+    '    if failures:',
+    '        logger.info("batch_item_failures=%s ids=%s", len(failures), [f["itemIdentifier"] for f in failures])',
+    '    return {"batchItemFailures": failures}'
+  ].join('\n');
+
+  const CLI_ESM = `aws lambda update-event-source-mapping \\
+  --uuid YOUR-ESM-UUID \\
+  --batch-size 5 \\
+  --function-response-types ReportBatchItemFailures \\
+  --region ap-south-1`;
+
+  const PY_ENQUEUE = [
+    'import json',
+    'import boto3',
+    '',
+    'USERID = "<userid>"',
+    'REGION = "ap-south-1"',
+    'BUCKET = "aws-de-keystone-datasets"',
+    'queue_url = boto3.client("sqs", region_name=REGION).get_queue_url(QueueName=USERID + "-s3-events")["QueueUrl"]',
+    '',
+    '',
+    'def s3_notification(key):',
+    '    return {',
+    '        "Records": [{',
+    '            "eventSource": "aws:s3",',
+    '            "eventName": "ObjectCreated:Put",',
+    '            "awsRegion": REGION,',
+    '            "s3": {"bucket": {"name": BUCKET}, "object": {"key": key, "size": 200}},',
+    '        }]',
+    '    }',
+    '',
+    '',
+    'sqs = boto3.client("sqs", region_name=REGION)',
+    '',
+    '# Good: points at a real JSON order you uploaded (Day 2 path; space and = in key)',
+    'good_key = f"workspace/{USERID}/raw/dt=2026-12-09/order 1001.json"',
+    'sqs.send_message(QueueUrl=queue_url, MessageBody=json.dumps(s3_notification(good_key)))',
+    'print("Enqueued good:", good_key)',
+    '',
+    '# Poison: key does not exist — will fail get_object and land in DLQ after maxReceiveCount',
+    'bad_key = f"workspace/{USERID}/raw/does-not-exist.json"',
+    'sqs.send_message(QueueUrl=queue_url, MessageBody=json.dumps(s3_notification(bad_key)))',
+    'print("Enqueued poison:", bad_key)'
+  ].join('\n');
+
+  const PY_IDEMPOTENT = [
+    '# Deterministic silver key — second run overwrites the same object',
+    'order_id = doc["order_id"]',
+    'out_key = f"workspace/<userid>/curated/orders/order_id={order_id}/data.json"',
+    's3.put_object(Bucket=bucket, Key=out_key, Body=json.dumps(doc).encode())'
+  ].join('\n');
+
+  const GOLD = '&lt;userid&gt;';
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function gold(html) {
+    return html.split(GOLD).join('<span class="var">' + GOLD + '</span>');
+  }
+
+  function highlightPy(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (chunk) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(chunk); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/\b(?:True|False|None)\b/g, '<span class="tok-bool">$&</span>');
+      t = t.replace(/\b(?:and|as|break|class|continue|def|del|elif|else|except|finally|for|from|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield|if)\b/g, '<span class="tok-cmd">$&</span>');
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function highlightJson(raw) {
+    const esc = escapeHtml(raw);
+    return esc.replace(/"(?:\\.|[^"\\])*"(?:\s*:)?|\b(?:true|false|null)\b/g, (m) => {
+      if (m === 'true' || m === 'false' || m === 'null') return '<span class="tok-bool">' + m + '</span>';
+      const colon = m.match(/\s*:$/);
+      if (colon) return '<span class="tok-key">' + m.slice(0, m.length - colon[0].length) + '</span>' + colon[0];
+      return '<span class="tok-str">' + m + '</span>';
+    });
+  }
+
+  function highlightCli(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/^\s*#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/(^|\s)(--[\w-]+)/g, '$1<span class="tok-flag">$2</span>');
+      t = t.replace(/^aws\b/, '<span class="tok-cmd">aws</span>');
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function fill(id, raw, lang) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    const html = lang === 'json' ? highlightJson(raw) : lang === 'cli' ? highlightCli(raw) : highlightPy(raw);
+    el.innerHTML = gold(html);
+  }
+
+  fill('json-sqs-event', JSON_SQS_EVENT, 'json');
+  fill('py-handler', PY_HANDLER, 'py');
+  fill('cli-esm', CLI_ESM, 'cli');
+  fill('py-enqueue', PY_ENQUEUE, 'py');
+  fill('py-idempotent', PY_IDEMPOTENT, 'py');
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = document.getElementById(btn.getAttribute('data-copy-from'));
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      const flash = (label) => {
+        btn.textContent = label;
+        btn.classList.toggle('is-copied', label === 'Copied!');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1400);
+      };
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '0';
+      ta.style.top = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      ta.remove();
+      if (ok) { flash('Copied!'); return; }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash('Copied!')).catch(() => flash('Copy failed'));
+        return;
+      }
+      flash('Copy failed');
+    });
+  });
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) bump(s.id); });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>

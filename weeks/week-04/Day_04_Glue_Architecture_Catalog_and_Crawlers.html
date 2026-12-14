@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Week 4 Day 4: AWS Glue architecture, crawlers, the Data Catalog, and a 20-minute S3 schema-discovery lab.">
+<title>Day 4 — AWS Glue Architecture, Schema Discovery &amp; Central Data Catalog | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; scroll-padding-top: 7.5rem; }
+  @media (max-width: 720px) { html { scroll-padding-top: 12rem; } }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre, pre.plain-out {
+    white-space: pre;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    margin: 0;
+    color: #d4d4d8;
+    font-variant-ligatures: none;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  .var { color: #fde68a; background: rgba(251, 191, 36, 0.16); border-radius: 3px; padding: 0 0.12rem; }
+  .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+  .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; }
+  .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+  .data-tbl td { font-size: 0.78rem; }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+  details.interview-accordion.tone-easy { border-color: rgb(16 185 129 / 0.45); }
+  details.interview-accordion.tone-medium { border-color: rgb(245 158 11 / 0.45); }
+  details.interview-accordion.tone-hard { border-color: rgb(244 63 94 / 0.45); }
+  details.interview-accordion > summary {
+    padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+    display: flex; align-items: flex-start; gap: 0.75rem;
+  }
+  details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+  details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+  details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+  .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+  .badge-medium { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(69 26 3 / 0.5); color: rgb(251 191 36); border: 1px solid rgb(245 158 11 / 0.4); flex-shrink: 0; }
+  .badge-hard { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(76 5 25 / 0.45); color: rgb(251 113 133); border: 1px solid rgb(244 63 94 / 0.4); flex-shrink: 0; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 4 day list">
+          Week 4 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">4</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../aws-de-course-keystone/index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="Day_02_Lambda_Architecture_Triggers_and_Python.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Prev: Lambda Day 2</a>
+      <a href="#architecture" class="px-2.5 py-1.5 rounded-md text-orange-300/90 hover:text-white hover:bg-orange-500/10 whitespace-nowrap">Architecture</a>
+      <a href="#decision-matrix" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">Decision Matrix</a>
+      <a href="#crawlers" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">Crawlers on S3</a>
+      <a href="#catalog" class="px-2.5 py-1.5 rounded-md text-teal-300/90 hover:text-white hover:bg-teal-500/10 whitespace-nowrap">Data Catalog</a>
+      <a href="#labs" class="px-2.5 py-1.5 rounded-md text-sky-300/90 hover:text-white hover:bg-sky-500/10 whitespace-nowrap">Hands-On Lab</a>
+      <a href="#interview" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Interview Prep</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(251,146,60,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(45,212,191,0.10),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">Serverless Data Integration · AWS Glue · Day 1 (25m Lecture + 20m Hands-On)</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        AWS Glue Architecture, Schema Discovery &amp; Central Data Catalog
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Week 4 · Day 4 · 50 minutes · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        Raw files in S3 are just objects. Athena, Spark, and Redshift Spectrum can query them only after something records the columns, the types, the partition keys, and the S3 location. AWS Glue is that serverless hub: crawlers discover the schema, the Data Catalog stores the metadata, and Glue ETL jobs run PySpark or Scala when the data itself has to change.
+      </p>
+
+      <div class="mt-10 grid gap-4 md:grid-cols-3">
+        <article class="rounded-2xl border border-orange-500/35 bg-orange-950/15 p-5">
+          <p class="text-xs uppercase tracking-wide text-orange-300/90">Crawlers</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">Sample S3 or a JDBC source, infer columns and Hive partitions, and write pointers into the catalog. The bytes stay where they are.</p>
+        </article>
+        <article class="rounded-2xl border border-teal-500/35 bg-teal-950/15 p-5">
+          <p class="text-xs uppercase tracking-wide text-teal-300/90">Data Catalog</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">A Hive-compatible metastore. Databases, tables, and partitions live here. Queries from Athena, EMR, Glue, and Redshift Spectrum all read the same contract.</p>
+        </article>
+        <article class="rounded-2xl border border-violet-500/35 bg-violet-950/15 p-5">
+          <p class="text-xs uppercase tracking-wide text-violet-300/90">ETL jobs</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">Serverless Spark. A job such as <span class="font-mono text-xs"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span> reads the catalog, transforms at DPU scale, and writes curated Parquet or Iceberg back to S3.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="architecture" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-orange-300/90">1 · Architecture</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Serverless architecture: metadata on one side, compute on the other</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Glue has three serverless pieces that do different jobs. A crawler discovers. The Data Catalog remembers. An ETL job computes. S3, or a JDBC database, holds the actual rows. Shutting a job down leaves the table in place. Dropping the table leaves the files in place.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-orange-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/glue_day01_architecture_flow.png" alt="AWS Glue Serverless Architecture: Metadata and Execution" class="w-full h-auto block" width="1024" height="576" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">
+          Sources on the left hold bytes: your prefix <span class="font-mono">s3://aws-de-keystone-datasets/workspace/&lt;userid&gt;/raw/</span>, and RDS or other JDBC databases when a connection is configured. <span class="font-mono">&lt;userid&gt;-sales-crawler</span> samples those sources and writes only metadata into <span class="font-mono">&lt;userid&gt;-keystone-db</span>. The ETL job and the consumers on the right read that metadata, then read the data from S3. The catalog stores no rows.
+        </figcaption>
+      </figure>
+
+      <div class="mt-8 grid gap-4 lg:grid-cols-3">
+        <article class="rounded-xl border border-orange-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Glue Crawler</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">A crawler lists an S3 prefix or a JDBC schema, applies classifiers, and detects Hive folders such as <span class="font-mono text-zinc-200">year=2026/month=12/</span>. It creates or updates a table and its partitions in the catalog. It does not copy objects and it does not run your transformation.</p>
+        </article>
+        <article class="rounded-xl border border-teal-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Glue Data Catalog</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">The catalog is a Hive-compatible metastore: databases, tables, column types, partition keys, SerDe, and the S3 location. <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-keystone-db</span> is your database. Athena, EMR, Glue jobs, and Redshift Spectrum resolve names here, then scan the files the location points at.</p>
+        </article>
+        <article class="rounded-xl border border-violet-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">PySpark / Scala ETL</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">A Glue job starts a serverless Spark runtime billed in DPUs. It reads catalog metadata so it knows the schema and the path, then does the heavy work: joins, casts, dedup, and writes of Snappy Parquet or Iceberg. Job bookmarks remember which files a later run can skip.</p>
+        </article>
+      </div>
+
+      <div class="mt-6 grid gap-4 md:grid-cols-2">
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Storage metadata</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">The catalog answers “what is this table, what are the columns, and where are the files?” A partition entry is a pointer, for example location <span class="font-mono text-zinc-200">.../sales/year=2026/month=12/</span> with keys <span class="font-mono text-zinc-200">year=2026</span> and <span class="font-mono text-zinc-200">month=12</span>. No order rows are stored in Glue.</p>
+        </div>
+        <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Execution compute</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Compute starts only when a crawler run or a Spark job is running. A crawler’s DPUs exist to sample files. A job’s DPUs exist to transform them. Athena spends its own scan compute and only borrows the catalog’s description. Lambda from Day 2 stays the right tool when the work fits in 15 minutes and 10 GB.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="decision-matrix" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">2 · Decision matrix</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">When and how to use crawlers, the Data Catalog, and jobs</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Pick the component by the work, not by the logo. Discovery, a shared table contract, and a multi-gigabyte transform are three different bills and three different failure modes.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-violet-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/glue_day01_decision_matrix.png" alt="AWS Glue Decision Matrix: When and How to Use Crawlers, Catalog, and Jobs" class="w-full h-auto block" width="1024" height="576" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">
+          Run a crawler on a schedule or after a bulk landing, outside the Spark job. Keep the catalog as the contract every engine reads. Use an ETL job for mapping, dedup, joins, and writes of Snappy Parquet or Iceberg. Refreshing a partition list is a catalog update, not a crawler run and not a Spark job.
+        </figcaption>
+      </figure>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Crawlers, the Data Catalog, and ETL jobs. Dollar figures are US East (N. Virginia) list prices; confirm <span class="font-mono">ap-south-1</span> on the AWS Glue pricing page before you estimate a bill.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col"></th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Crawler</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Data Catalog</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">ETL job</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Primary role</th>
+              <td>Infer schema and Hive partitions. Create or update table and partition pointers.</td>
+              <td>Store the Hive-compatible contract: database, table, columns, partition keys, location, versions.</td>
+              <td>Transform data with PySpark or Scala. Read the catalog, write curated files back to S3.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">When to trigger</th>
+              <td>First registration of a raw prefix, or when the schema drifts and you have not declared the change. Schedule or event, never inside the Spark job.</td>
+              <td>Read on every Athena query and every job. You change it when the contract changes: a new column, a new partition, a partition index.</td>
+              <td>Bronze to silver to gold: casts, flattening, dedup, joins, and writes of Parquet or Iceberg measured in GB or TB.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Cost driver</th>
+              <td>DPU-hours per run, billed per second at $0.44 per DPU-hour. A run has a 10-minute minimum and uses at least 2 DPUs, so a 20-second crawl still costs about $0.15.</td>
+              <td>Metadata objects and requests. The first million objects and the first million requests each month are free, then $1 per 100,000 objects and $1 per million requests. File bytes are an S3 bill.</td>
+              <td>DPU-hours of the Spark workers, per second, with a 1-minute minimum on Glue 2.0 and later, at $0.44 per DPU-hour. Spark jobs need at least 2 DPUs. The default allocation is 10.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Common pitfall</th>
+              <td>Starting a crawler at the end of every hourly job just to register a new <span class="font-mono">month=</span> folder.</td>
+              <td>Treating the catalog as a database that holds rows, or changing a column type in the console and expecting the files to change.</td>
+              <td>Launching a 10-DPU job for a few-megabyte file, or calling a crawler from inside the job.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mt-6 grid gap-4 md:grid-cols-3 text-sm">
+        <div class="rounded-xl border border-orange-500/35 bg-orange-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-orange-300">Crawler rule of thumb</p>
+          <p class="text-zinc-300 mt-2 leading-relaxed">Run it on a schedule or an event. Keep it out of an active Spark or ETL job. After the schema is stable, switch the recrawl to new folders only.</p>
+        </div>
+        <div class="rounded-xl border border-teal-500/35 bg-teal-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-teal-300">Catalog rule of thumb</p>
+          <p class="text-zinc-300 mt-2 leading-relaxed">The catalog separates storage metadata from execution compute. One table definition, many engines, one access-control story.</p>
+        </div>
+        <div class="rounded-xl border border-violet-500/35 bg-violet-950/20 p-4">
+          <p class="text-xs uppercase tracking-wide text-violet-300">Job rule of thumb</p>
+          <p class="text-zinc-300 mt-2 leading-relaxed">Use a job for heavy computation: multi-GB joins, enrichment, and optimized writes. A bookmark shortens the next run by skipping files already processed.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="crawlers-catalog" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">3 · Crawlers and catalog</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Setting up crawlers on S3 and Data Catalog features</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Today’s crawler is <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-crawler</span>. It runs as <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-glue-service-role</span>, reads only your workspace prefix, and writes the table <span class="font-mono text-zinc-200">sales</span> into <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-keystone-db</span>.
+      </p>
+
+      <h3 id="crawlers" class="text-xl font-semibold text-white mt-10">Crawlers on S3</h3>
+      <p class="text-zinc-400 mt-2 max-w-3xl text-sm leading-relaxed">
+        Custom classifiers run first, in the order you list them. Built-in classifiers run after that. Each one returns a certainty from 0.0 to 1.0. A certainty of 1.0 wins immediately. Otherwise Glue keeps the classifier with the highest certainty. Leave the classifier list empty in the lab so the built-in JSON classifier handles the files.
+      </p>
+
+      <div class="mt-6 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">What a classifier actually reads. A crawler samples; it does not scan every byte of a multi-GB object to learn the schema.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Format</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What the crawler reads</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">What lands in the catalog</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-semibold text-zinc-100">JSON</td>
+              <td>The first 1 MB of each sampled file. If that slice has no complete record, it continues in 1 MB steps up to 10 MB.</td>
+              <td>Columns and nested structs. One JSON object per line is the safest layout.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">CSV</td>
+              <td>The header plus the first 1,000 records or the first 1 MB, whichever comes first. Delimiter and quote come from the classifier.</td>
+              <td>A column per header field, with types guessed from the sample.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">Parquet, ORC, Avro</td>
+              <td>The schema stored in the file. Parquet keeps it in the footer, so the crawler reads the footer and skips the row groups.</td>
+              <td>The embedded schema, including nested types, without a row scan.</td>
+            </tr>
+            <tr>
+              <td class="font-semibold text-zinc-100">XML and logs</td>
+              <td>A custom classifier: an XML row tag, or a grok pattern for a log line.</td>
+              <td>One field per named group. Built-in grok patterns cover common web and system logs.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="text-lg font-semibold text-white mt-10">Partition grouping</h3>
+      <p class="text-zinc-400 mt-2 max-w-3xl text-sm leading-relaxed">
+        Hive-style folders become partition keys. The key is the folder name before the equals sign, and the value is the text after it. Glue stores every partition value as a string, so Athena filters with <span class="font-mono text-zinc-200">year = '2026'</span>. The include path has to be the table root, the folder above the first key. Folders underneath that path, all at the same depth, become partitions of one table.
+      </p>
+      <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="txt-layout">Copy</button>
+        <pre id="txt-layout"></pre>
+      </div>
+      <p class="text-sm text-zinc-400 mt-4 max-w-3xl leading-relaxed">
+        By default the crawler also checks schema similarity. It groups folders into one table when at least 70 percent of the files share a schema and it sees at most five different schemas. A type change, a missing key, or an extra directory level under one month breaks that test, and Glue then emits one table per file. The console option <strong class="text-zinc-200">Create a single schema for each S3 path</strong> sets <span class="font-mono text-zinc-200">TableGroupingPolicy</span> to <span class="font-mono text-zinc-200">CombineCompatibleSchemas</span>: schema similarity is ignored, and files in the include path still have to share a format, a compression, and a folder depth.
+      </p>
+
+      <h3 class="text-lg font-semibold text-white mt-10">Schema evolution policies</h3>
+      <p class="text-zinc-400 mt-2 max-w-3xl text-sm leading-relaxed">
+        Two decisions are separate. The schema-change policy decides what happens when sampled columns change. Partition discovery decides what happens when a new <span class="font-mono text-zinc-200">key=value</span> folder appears.
+      </p>
+      <div class="mt-4 grid gap-4 md:grid-cols-3">
+        <article class="rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-5">
+          <h4 class="font-semibold text-white">Update table</h4>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Console: “Update the table definition in the data catalog.” CLI: <span class="font-mono text-zinc-200">UpdateBehavior=UPDATE_IN_DATABASE</span>. The next crawl rewrites column names and types to match the sample. The cautious form is “Add new columns only” (<span class="font-mono text-zinc-200">MergeNewColumns</span>), which keeps columns Athena already uses.</p>
+        </article>
+        <article class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h4 class="font-semibold text-white">Ignore</h4>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Console: “Ignore the change and don’t update the table.” CLI: <span class="font-mono text-zinc-200">UpdateBehavior=LOG</span>. The catalog schema stays frozen. Use this once downstream jobs depend on a contract and a surprise column should not rewrite it.</p>
+        </article>
+        <article class="rounded-xl border border-amber-500/30 bg-amber-950/15 p-5">
+          <h4 class="font-semibold text-white">Create new partition</h4>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">A new Hive folder, such as <span class="font-mono text-zinc-200">month=01</span>, becomes a partition on the existing table. The partition’s location is that prefix. <span class="font-mono text-zinc-200">InheritFromTable</span> gives the new partition the table’s schema. The files stay where the writer put them.</p>
+        </article>
+      </div>
+
+      <h3 class="text-lg font-semibold text-white mt-10">S3 target paths</h3>
+      <ul class="mt-3 max-w-3xl space-y-2 text-sm text-zinc-300 list-disc pl-5">
+        <li>One crawler, one dataset. Point <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-crawler</span> at <span class="font-mono text-zinc-200">.../workspace/<span class="var">&lt;userid&gt;</span>/raw/sales/</span>.</li>
+        <li>The path must end at the table root. Pointing at <span class="font-mono text-zinc-200">year=2026/month=12/</span> hides the partition keys, because those folders sit above the include path.</li>
+        <li>Exclude Spark leftovers: <span class="font-mono text-zinc-200">**/_SUCCESS</span>, <span class="font-mono text-zinc-200">**/_temporary/**</span>, and <span class="font-mono text-zinc-200">**/*.crc</span>.</li>
+        <li>On the shared bucket, never target <span class="font-mono text-zinc-200">s3://aws-de-keystone-datasets/</span> or another student’s <span class="font-mono text-zinc-200">workspace/</span> prefix.</li>
+      </ul>
+
+      <h3 id="catalog" class="text-xl font-semibold text-white mt-12">Data Catalog</h3>
+      <p class="text-zinc-400 mt-2 max-w-3xl text-sm leading-relaxed">
+        A database is a namespace. A table is a storage descriptor plus optional partition keys. The descriptor holds the column list, the input format, the SerDe, and the S3 location. The JSON below is the shape <span class="font-mono text-zinc-200">get-table</span> returns after a successful crawl. Notice the location. There is no row payload.
+      </p>
+      <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-catalog">Copy</button>
+        <pre id="json-catalog"></pre>
+      </div>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-2">
+        <article class="rounded-xl border border-teal-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Databases, tables, and versions</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Your database is <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-keystone-db</span>. Hyphens are legal in Glue. Athena requires double quotes around that name. Each schema update can keep a table version, so you can see what the contract was before the last crawl. Partitions are their own catalog objects: a table with 400 month-day prefixes holds hundreds of partition objects, which is why partition-heavy catalogs dominate the object count.</p>
+        </article>
+        <article class="rounded-xl border border-teal-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Partition indexes</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">A partition index lets <span class="font-mono text-zinc-200">GetPartitions</span> filter on the indexed keys. Athena and Glue use it when a table grows into the tens of thousands of partitions. A table can carry up to three indexes. Create one on the keys you actually filter, such as <span class="font-mono text-zinc-200">year</span> then <span class="font-mono text-zinc-200">month</span>, after the partition count makes a full listing slow. Today’s lab has one partition, so an index adds nothing.</p>
+        </article>
+        <article class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Hive metastore compatibility</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">The catalog speaks the Hive metastore API. The same database and table names work from Athena, EMR, a Glue Spark job, and Redshift Spectrum. Spectrum registers the Glue table as an external table and scans the S3 location. Engines agree on the contract because they read one metastore, not because anyone copied the data.</p>
+        </article>
+        <article class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">Glue Studio visual editor</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Glue Studio draws a job as a graph: a catalog or S3 source, transforms such as ApplyMapping, Filter, Join, and SQL, then an S3 or catalog target. The Script tab is the PySpark that graph generates, and you can keep editing it. A later job for this dataset would be named <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-etl-job</span>. Today stops at the catalog. You will query <span class="font-mono text-zinc-200">sales</span> from Athena, not from a Spark cluster.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-sky-300/90">4 · Hands-on lab</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Guided hands-on lab (20 minutes): crawl partitioned sales JSON</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        You land two JSON files under a Hive prefix, crawl the table root, and read the partition from Athena. Replace every gold <span class="var font-mono">&lt;userid&gt;</span> with your user id. Region: <span class="font-mono">ap-south-1</span>. Open CloudShell in that region for the copy commands.
+      </p>
+
+      <div class="mt-6 grid gap-4 md:grid-cols-2">
+        <div class="rounded-xl border border-rose-500/40 bg-rose-950/25 px-4 py-3 text-sm text-zinc-200">
+          <strong class="text-rose-300">Shared bucket rule:</strong> write only under <code class="font-mono">s3://aws-de-keystone-datasets/workspace/&lt;userid&gt;/</code>. The crawler include path is <code class="font-mono">.../raw/sales/</code>, the folder above <code class="font-mono">year=</code>. A path of <code class="font-mono">s3://aws-de-keystone-datasets/</code> or another student’s prefix is out of bounds.
+        </div>
+        <div class="rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 text-sm text-zinc-300">
+          <strong class="text-emerald-300">Names for this lab:</strong> crawler <code class="font-mono">&lt;userid&gt;-sales-crawler</code>, role <code class="font-mono">&lt;userid&gt;-glue-service-role</code> (trust <code class="font-mono">glue.amazonaws.com</code>, read on your prefix, catalog write on your database), database <code class="font-mono">&lt;userid&gt;-keystone-db</code>. Schedule: on demand. If the role is missing, ask the trainer. Creating it is an IAM exercise, not part of these 20 minutes.
+        </div>
+      </div>
+
+      <ol class="mt-8 space-y-6 max-w-4xl">
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 1</span>Copy partitioned sales JSON into your raw prefix</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Both files use the same keys and the same types. <code class="font-mono">amount</code> is a JSON number in each file. Leave <code class="font-mono">year</code> and <code class="font-mono">month</code> out of the JSON. Those values come from the folder names, and a second copy inside the file shows up as a duplicate column.</p>
+          <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-upload">Copy</button>
+            <pre id="cli-upload"></pre>
+          </div>
+          <p class="text-xs text-zinc-500 mt-2">The listing should show <code class="font-mono">sales_01.json</code> and <code class="font-mono">sales_02.json</code> under <code class="font-mono">year=2026/month=12/</code>.</p>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 2</span>Configure <code class="font-mono"><span class="var">&lt;userid&gt;</span>-sales-crawler</code></p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">In the Glue console for <span class="font-mono">ap-south-1</span>, open <strong class="text-zinc-200">Data Catalog → Crawlers → Create crawler</strong>.</p>
+          <ul class="text-sm text-zinc-400 mt-2 space-y-1 list-disc pl-5">
+            <li>Name: <code class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sales-crawler</code></li>
+            <li>Data source: S3. Include path: <code class="font-mono text-zinc-200">s3://aws-de-keystone-datasets/workspace/<span class="var">&lt;userid&gt;</span>/raw/sales/</code></li>
+            <li>Subsequent crawls: crawl all sub-folders. This prefix is tiny. Exclude <code class="font-mono">**/_SUCCESS</code> if the field is offered.</li>
+            <li>IAM role: <code class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-glue-service-role</code></li>
+            <li>Target database: add <code class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-keystone-db</code>. Leave the table-name prefix empty so the table is <code class="font-mono">sales</code>.</li>
+            <li>Grouping behavior: <strong class="text-zinc-200">Create a single schema for each S3 path</strong>.</li>
+            <li>Schema change: <strong class="text-zinc-200">Update the table definition in the data catalog</strong>. New Hive folders are added as partitions.</li>
+            <li>Frequency: <strong class="text-zinc-200">On demand</strong>. An hourly schedule would bill a 10-minute minimum all night for two tiny files.</li>
+          </ul>
+          <p class="text-sm text-zinc-400 mt-4 leading-relaxed">The same crawler from CloudShell, if you prefer the CLI. Run it once. A second <code class="font-mono">create-database</code> or <code class="font-mono">create-crawler</code> fails with <code class="font-mono">AlreadyExistsException</code>, which means the first call worked.</p>
+          <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-crawler">Copy</button>
+            <pre id="cli-crawler"></pre>
+          </div>
+        </li>
+        <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
+          <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 3</span>Run the crawler, verify the catalog, query in Athena</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Choose <strong class="text-zinc-200">Run crawler</strong>, or use the CLI below. Wait until the state returns to <code class="font-mono">READY</code> and the last crawl status is <code class="font-mono">SUCCEEDED</code>. A prefix this small finishes in about a minute, and the bill still has a 10-minute floor.</p>
+          <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-verify">Copy</button>
+            <pre id="cli-verify"></pre>
+          </div>
+          <p class="text-sm text-zinc-400 mt-3 leading-relaxed">In <strong class="text-zinc-200">Data Catalog → Databases → <span class="font-mono"><span class="var">&lt;userid&gt;</span>-keystone-db</span> → Tables → sales</strong>, the schema lists <code class="font-mono">order_id</code>, <code class="font-mono">sku</code>, <code class="font-mono">qty</code>, <code class="font-mono">amount</code>, and <code class="font-mono">status</code>. Partition keys are <code class="font-mono">year</code> and <code class="font-mono">month</code>, both strings. The partition <code class="font-mono">year=2026/month=12</code> points at the prefix you uploaded.</p>
+          <p class="text-sm text-zinc-400 mt-3 leading-relaxed">Open Athena in <span class="font-mono">ap-south-1</span>. Select your workgroup <code class="font-mono">wg_<span class="var">&lt;userid&gt;</span></code>, not <code class="font-mono">primary</code>. The database name has hyphens, so it must be double-quoted. <code class="font-mono">year</code> is a string partition, so the literal is quoted too.</p>
+          <div class="code-block mt-3 rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="sql-athena">Copy</button>
+            <pre id="sql-athena"></pre>
+          </div>
+          <pre class="plain-out mt-3 rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-4 text-emerald-100/90">order_id  sku     qty  amount  status   year  month
+1001      TEA-01  2    240.0   placed   2026  12
+1002      MUG-04  1    180.0   shipped  2026  12</pre>
+          <p class="text-xs text-zinc-500 mt-2">Row order can differ. Both orders, with <code class="font-mono">year</code> and <code class="font-mono">month</code> filled from the folders, means the crawl grouped one partitioned table.</p>
+          <p class="text-sm text-zinc-400 mt-3 leading-relaxed">If the catalog shows a table named <code class="font-mono">month_12</code> and no partition keys, the include path was the month folder. Edit the crawler so the path ends at <code class="font-mono">raw/sales/</code>, run it again, and drop the extra table. If you see two tables, the two JSON files disagree on a column type. Make <code class="font-mono">amount</code> a number in both files and recrawl.</p>
+        </li>
+      </ol>
+      <p class="mt-6 text-sm text-zinc-300 rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 max-w-4xl"><strong class="text-emerald-300">Done when:</strong> Athena returns both orders, the catalog table <code class="font-mono">sales</code> has partition keys <code class="font-mono">year</code> and <code class="font-mono">month</code>, and the two JSON objects are still at the keys you uploaded. The crawler wrote pointers. It did not move the files.</p>
+      <p class="mt-4 text-sm text-zinc-400 max-w-4xl leading-relaxed">When you are finished for the day, delete the crawler so a later schedule cannot run it overnight. Leave the JSON in your workspace prefix.</p>
+      <div class="code-block mt-3 max-w-4xl rounded-xl border border-zinc-800 bg-black/80 p-4 pr-24">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-cleanup">Copy</button>
+        <pre id="cli-cleanup"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-4 border-t border-zinc-800 bg-zinc-900/30" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-400/90">5 · Interview prep</span>
+      <h2 class="text-2xl font-bold text-white mt-1">Daily interview prep</h2>
+      <p class="text-sm text-zinc-500 mt-2 max-w-3xl">Answer out loud, then open the card for the model answer, a snippet, and the trap.</p>
+
+      <details class="interview-accordion tone-easy mt-8 max-w-4xl">
+        <summary>
+          <span class="badge-easy">EASY</span>
+          <span>Does an AWS Glue Crawler store data or copy files from S3?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> It does neither. A crawler lists the prefix, samples each object, and writes table and partition pointers into the Glue Data Catalog. Parquet and ORC are read from the footer where the schema lives. CSV is read from the header plus a short sample. JSON is read from the first megabyte, up to 10 MB if the first slice has no complete record. Partition keys come from Hive folders in the key, not from a column inside the file. The objects stay at their original S3 keys.</p>
+          <p><strong class="text-zinc-300">JSON snippet:</strong> a catalog table points at S3. It does not contain the orders.</p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-easy">Copy</button>
+            <pre id="json-easy"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Thinking crawlers move data. A crawler only reads enough of each object to infer schema and partition metadata, writes catalog pointers to the Glue Data Catalog, and leaves the data on S3 untouched.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion tone-medium mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-medium">MEDIUM</span>
+          <span>You have an hourly ETL job writing partitioned files to S3. Should you trigger a Glue Crawler at the end of every job run to update partitions?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> No, when the schema is unchanged and the job only added a Hive folder. A crawler bills a 10-minute minimum on at least 2 DPUs every hour, and the new partition is invisible until that crawl finishes. Register the partition directly. In Athena, <code class="font-mono">MSCK REPAIR TABLE</code> lists the prefix and adds missing partitions on a table that already exists. In the PySpark job, write with <code class="font-mono">enableUpdateCatalog=True</code> so the sink adds the partition in the same run. An Iceberg table, including an S3 Table, commits the new data file in its own metadata on write, so neither a crawler nor <code class="font-mono">MSCK</code> is required.</p>
+          <p><strong class="text-zinc-300">SQL snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="sql-medium">Copy</button>
+            <pre id="sql-medium"></pre>
+          </div>
+          <p><strong class="text-zinc-300">PySpark snippet:</strong> the partition columns have to be present on the DynamicFrame.</p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="py-medium">Copy</button>
+            <pre id="py-medium"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Triggering a crawler at the end of every hourly job. That wastes the 10-minute minimum and leaves a partition lag until the crawl finishes. Use <code class="font-mono">MSCK REPAIR TABLE</code> in Athena, add the partition from the PySpark script with <code class="font-mono">enableUpdateCatalog=True</code>, or write Iceberg / S3 Tables.</p>
+        </div>
+      </details>
+
+      <details class="interview-accordion tone-hard mt-4 max-w-4xl">
+        <summary>
+          <span class="badge-hard">HARD</span>
+          <span>A crawler scans s3://my-bucket/raw/year=2026/month=12/ and creates multiple separate single-file tables (year_2026_month_12_01, year_2026_month_12_02) instead of a single partitioned table. Why did this happen, and how do you fix it?</span>
+        </summary>
+        <div class="accordion-body space-y-3 leading-relaxed">
+          <p><strong class="text-zinc-300">Answer:</strong> Glue fell back to one table per object and sanitized the path into the table name, replacing <code class="font-mono">=</code> with <code class="font-mono">_</code> and appending <code class="font-mono">_01</code> and <code class="font-mono">_02</code>. Two causes do this. First, the files are not compatible: a column changes type, the format or compression differs, or schema similarity falls through the default 70 percent threshold with more than five schema clusters. Second, the folder depth is uneven, or the include path is already inside <code class="font-mono">month=12/</code>, so <code class="font-mono">year</code> and <code class="font-mono">month</code> sit above the path and cannot become partition keys. Fix all three. Give every file the same format, compression, keys, and types. Set grouping to <strong class="text-zinc-200">Create a single schema for each S3 path</strong> (<code class="font-mono">TableGroupingPolicy: CombineCompatibleSchemas</code>), which ignores schema similarity when the files are otherwise compatible. Point the include path at the table root <code class="font-mono">s3://my-bucket/raw/</code>, with every object at the same depth under <code class="font-mono">year=2026/month=12/</code>.</p>
+          <p><strong class="text-zinc-300">JSON snippet:</strong></p>
+          <div class="code-block rounded-lg border border-zinc-800 bg-black/50 p-3 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-hard">Copy</button>
+            <pre id="json-hard"></pre>
+          </div>
+          <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Blaming “Glue being Glue” and deleting the extra tables without changing the crawler. A schema mismatch or an uneven folder depth makes the crawler treat each file as its own dataset. Unify the schemas, set grouping to “Create a single schema for each S3 path,” or point the crawler at the table root prefix.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 4 · Day 4 · AWS Glue architecture, schema discovery, and the central Data Catalog ·
+  <a href="Day_02_Lambda_Architecture_Triggers_and_Python.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← Lambda Day 2</a>
+  ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 4 index</a>
+  <p class="mt-2 text-zinc-600">A crawler writes pointers. The catalog stores them. Spark and Athena read them, and the bytes stay in S3.</p>
+</footer>
+
+<script>
+(function () {
+  const TXT_LAYOUT = [
+    's3://aws-de-keystone-datasets/workspace/<userid>/raw/sales/   # include path, table sales',
+    '  year=2026/                                                   # partition key year',
+    '    month=12/                                                  # partition key month',
+    '      sales_01.json',
+    '      sales_02.json'
+  ].join('\n');
+
+  const JSON_CATALOG = `{
+  "DatabaseName": "<userid>-keystone-db",
+  "Name": "sales",
+  "PartitionKeys": [
+    {"Name": "year", "Type": "string"},
+    {"Name": "month", "Type": "string"}
+  ],
+  "StorageDescriptor": {
+    "Columns": [
+      {"Name": "order_id", "Type": "bigint"},
+      {"Name": "sku", "Type": "string"},
+      {"Name": "qty", "Type": "bigint"},
+      {"Name": "amount", "Type": "double"},
+      {"Name": "status", "Type": "string"}
+    ],
+    "Location": "s3://aws-de-keystone-datasets/workspace/<userid>/raw/sales/",
+    "InputFormat": "org.apache.hadoop.mapred.TextInputFormat",
+    "SerdeInfo": {"SerializationLibrary": "org.openx.data.jsonserde.JsonSerDe"}
+  }
+}`;
+
+  const CLI_UPLOAD = [
+    "cat > sales_01.json <<'EOF'",
+    '{"order_id": 1001, "sku": "TEA-01", "qty": 2, "amount": 240.0, "status": "placed"}',
+    'EOF',
+    '',
+    "cat > sales_02.json <<'EOF'",
+    '{"order_id": 1002, "sku": "MUG-04", "qty": 1, "amount": 180.0, "status": "shipped"}',
+    'EOF',
+    '',
+    'aws s3 cp sales_01.json "s3://aws-de-keystone-datasets/workspace/<userid>/raw/sales/year=2026/month=12/sales_01.json" --region ap-south-1',
+    '',
+    'aws s3 cp sales_02.json "s3://aws-de-keystone-datasets/workspace/<userid>/raw/sales/year=2026/month=12/sales_02.json" --region ap-south-1',
+    '',
+    'aws s3 ls "s3://aws-de-keystone-datasets/workspace/<userid>/raw/sales/year=2026/month=12/" --region ap-south-1'
+  ].join('\n');
+
+  const CLI_CRAWLER = [
+    'aws glue create-database \\',
+    '  --region ap-south-1 \\',
+    '  --database-input \'{"Name":"<userid>-keystone-db","Description":"Keystone personal metadata database"}\'',
+    '',
+    'aws glue create-crawler \\',
+    '  --region ap-south-1 \\',
+    '  --name "<userid>-sales-crawler" \\',
+    '  --role "<userid>-glue-service-role" \\',
+    '  --database-name "<userid>-keystone-db" \\',
+    '  --targets \'{"S3Targets":[{"Path":"s3://aws-de-keystone-datasets/workspace/<userid>/raw/sales/","Exclusions":["**/_SUCCESS","**/*.crc"]}]}\' \\',
+    '  --configuration \'{"Version":1.0,"Grouping":{"TableGroupingPolicy":"CombineCompatibleSchemas"},"CrawlerOutput":{"Partitions":{"AddOrUpdateBehavior":"InheritFromTable"}}}\' \\',
+    '  --schema-change-policy \'{"UpdateBehavior":"UPDATE_IN_DATABASE","DeleteBehavior":"LOG"}\'',
+    '',
+    'aws glue start-crawler --name "<userid>-sales-crawler" --region ap-south-1'
+  ].join('\n');
+
+  const CLI_VERIFY = [
+    'aws glue get-crawler \\',
+    '  --name "<userid>-sales-crawler" \\',
+    '  --region ap-south-1 \\',
+    '  --query "Crawler.{State:State,Status:LastCrawl.Status,TablesCreated:LastCrawl.TablesCreated}"',
+    '',
+    'aws glue get-table \\',
+    '  --database-name "<userid>-keystone-db" \\',
+    '  --name sales \\',
+    '  --region ap-south-1 \\',
+    '  --query "Table.{Location:StorageDescriptor.Location,Columns:StorageDescriptor.Columns[].Name,PartitionKeys:PartitionKeys[].Name}"'
+  ].join('\n');
+
+  const SQL_ATHENA = [
+    'SELECT *',
+    'FROM "<userid>-keystone-db".sales',
+    "WHERE year = '2026'",
+    'LIMIT 10;'
+  ].join('\n');
+
+  const CLI_CLEANUP = 'aws glue delete-crawler --name "<userid>-sales-crawler" --region ap-south-1';
+
+  const JSON_EASY = `{
+  "DatabaseName": "<userid>-keystone-db",
+  "Table": "sales",
+  "Location": "s3://aws-de-keystone-datasets/workspace/<userid>/raw/sales/",
+  "Partitions": ["year=2026/month=12"],
+  "StoresRows": false
+}`;
+
+  const SQL_MEDIUM = 'MSCK REPAIR TABLE "<userid>-keystone-db".sales;';
+
+  const PY_MEDIUM = [
+    'sink = glueContext.getSink(',
+    '    connection_type="s3",',
+    '    path="s3://aws-de-keystone-datasets/workspace/<userid>/curated/sales/",',
+    '    enableUpdateCatalog=True,',
+    '    updateBehavior="UPDATE_IN_DATABASE",',
+    '    partitionKeys=["year", "month"],',
+    ')',
+    'sink.setCatalogInfo(',
+    '    catalogDatabase="<userid>-keystone-db",',
+    '    catalogTableName="sales",',
+    ')',
+    'sink.setFormat("glueparquet")',
+    'sink.writeFrame(dyf)'
+  ].join('\n');
+
+  const JSON_HARD = `{
+  "Version": 1.0,
+  "Grouping": {
+    "TableGroupingPolicy": "CombineCompatibleSchemas"
+  }
+}`;
+
+  const GOLD = '&lt;userid&gt;';
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function gold(html) {
+    return html.split(GOLD).join('<span class="var">' + GOLD + '</span>');
+  }
+
+  function highlightPy(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (chunk) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(chunk); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/\b(?:True|False|None)\b/g, '<span class="tok-bool">$&</span>');
+      t = t.replace(/\b(?:and|as|break|class|continue|def|del|elif|else|except|finally|for|from|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield|if)\b/g, '<span class="tok-cmd">$&</span>');
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function highlightJson(raw) {
+    const esc = escapeHtml(raw);
+    return esc.replace(/"(?:\\.|[^"\\])*"(?:\s*:)?|\b(?:true|false|null)\b/g, (m) => {
+      if (m === 'true' || m === 'false' || m === 'null') return '<span class="tok-bool">' + m + '</span>';
+      const colon = m.match(/\s*:$/);
+      if (colon) return '<span class="tok-key">' + m.slice(0, m.length - colon[0].length) + '</span>' + colon[0];
+      return '<span class="tok-str">' + m + '</span>';
+    });
+  }
+
+  function highlightCli(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/^\s*#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/(^|\s)(--[\w-]+)/g, '$1<span class="tok-flag">$2</span>');
+      t = t.replace(/^(aws|cat)\b/, '<span class="tok-cmd">$1</span>');
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function highlightSql(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"/g, (m) => ph('<span class="tok-key">' + m + '</span>'));
+      t = t.replace(/'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/--.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/\b(?:SELECT|FROM|WHERE|LIMIT|AND|OR|AS|MSCK|REPAIR|TABLE|PARTITION|INSERT|INTO|ALTER|ADD)\b/g, (m) => ph('<span class="tok-cmd">' + m + '</span>'));
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function highlightText(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function fill(id, raw, lang) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    const html = lang === 'json' ? highlightJson(raw)
+      : lang === 'cli' ? highlightCli(raw)
+      : lang === 'sql' ? highlightSql(raw)
+      : lang === 'text' ? highlightText(raw)
+      : highlightPy(raw);
+    el.innerHTML = gold(html);
+  }
+
+  fill('txt-layout', TXT_LAYOUT, 'text');
+  fill('json-catalog', JSON_CATALOG, 'json');
+  fill('cli-upload', CLI_UPLOAD, 'cli');
+  fill('cli-crawler', CLI_CRAWLER, 'cli');
+  fill('cli-verify', CLI_VERIFY, 'cli');
+  fill('sql-athena', SQL_ATHENA, 'sql');
+  fill('cli-cleanup', CLI_CLEANUP, 'cli');
+  fill('json-easy', JSON_EASY, 'json');
+  fill('sql-medium', SQL_MEDIUM, 'sql');
+  fill('py-medium', PY_MEDIUM, 'py');
+  fill('json-hard', JSON_HARD, 'json');
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = document.getElementById(btn.getAttribute('data-copy-from'));
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      const flash = (label) => {
+        btn.textContent = label;
+        btn.classList.toggle('is-copied', label === 'Copied!');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1400);
+      };
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '0';
+      ta.style.top = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      ta.remove();
+      if (ok) { flash('Copied!'); return; }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash('Copied!')).catch(() => flash('Copy failed'));
+        return;
+      }
+      flash('Copy failed');
+    });
+  });
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) bump(s.id); });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>

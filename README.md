@@ -52,12 +52,16 @@ Five-day mini-project: clean orders locally (Days 1–3), logging & error handli
 | 5 | [S3 events, lakehouse tables, and security](weeks/week-03/Day_05_S3_Events_Lakehouse_Tables_and_Security.html) |
 | 6 | [S3 boto3 end-to-end pipeline lab](weeks/week-03/Day_06_S3_Boto3_End_to_End_Pipeline.html) |
 
-### Week 4 — Event-driven pipelines (SQS and Lambda)
+### Week 4 — Event-driven pipelines (SQS, Lambda, and Glue)
 
 | Day | Lesson |
 |-----|--------|
 | 1 | [Amazon SQS architecture and S3 event buffer](weeks/week-04/Day_01_SQS_Architecture_and_S3_Buffer.html) |
 | 2 | [Lambda architecture, triggers, and Python handlers](weeks/week-04/Day_02_Lambda_Architecture_Triggers_and_Python.html) |
+| 3 | [S3 → SQS → Lambda pipeline, batch failures, and errors](weeks/week-04/Day_03_SQS_Lambda_Pipeline_Batch_Failures_and_Errors.html) |
+| 4 | [Glue architecture, Data Catalog, and crawlers](weeks/week-04/Day_04_Glue_Architecture_Catalog_and_Crawlers.html) |
+| 5 | [GlueContext, DynamicFrames, and job bookmarks](weeks/week-04/Day_05_Glue_PySpark_DynamicFrames_and_Bookmarks.html) |
+| 6 | [Glue workflows, triggers, and DPU cost](weeks/week-04/Day_06_Glue_Workflows_Triggers_and_Cost.html) |
 
 ### Companion code repo (Week 2 labs)
 
@@ -93,7 +97,11 @@ weeks/
     index.html                  # Week 4 day list (+ link to course home)
     Day_01_SQS_Architecture_and_S3_Buffer.html
     Day_02_Lambda_Architecture_Triggers_and_Python.html
-    assets/                     # Lambda diagrams
+    Day_03_SQS_Lambda_Pipeline_Batch_Failures_and_Errors.html
+    Day_04_Glue_Architecture_Catalog_and_Crawlers.html
+    Day_05_Glue_PySpark_DynamicFrames_and_Bookmarks.html
+    Day_06_Glue_Workflows_Triggers_and_Cost.html
+    assets/                     # Lambda and Glue diagrams
 ```
 
 ## Local preview
