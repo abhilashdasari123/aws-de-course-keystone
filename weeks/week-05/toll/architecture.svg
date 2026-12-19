@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 760" role="img" aria-labelledby="title desc">
+  <title id="title">Toll lake: from a scanner to a governed trip lookup</title>
+  <desc id="desc">A producer Lambda sends receipts through SQS to an ingest Lambda and S3 Bronze. Failed messages go to a dead-letter queue. A Glue crawler catalogs Bronze. A Glue job joins tariffs to staged passes, writes disputed rows to review, conformed trips to Silver, then daily PAID aggregates to Gold. Athena queries Silver through Lake Formation as analyst or regional support.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#8eead1"/></marker>
+    <marker id="ctl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#b8a9fc"/></marker>
+    <style>
+      text{font:16px 'Segoe UI',Arial,sans-serif;fill:#c4d1e3}
+      .head{font-weight:700;font-size:20px;fill:white}
+      .tag{font-weight:700;font-size:14px;letter-spacing:2px;fill:#8eead1}
+      .box{fill:#142338;stroke:#425570;stroke-width:1.5}
+      .data{fill:#0c302f;stroke:#328478}
+      .bad{fill:#341f2b;stroke:#ac586f}
+      .access{fill:#251f42;stroke:#8875d6}
+      .flow,.control{stroke:#8eead1;stroke-width:2.5;fill:none;marker-end:url(#arrow)}
+      .control{stroke:#b8a9fc;stroke-dasharray:6 5;marker-end:url(#ctl)}
+    </style>
+  </defs>
+  <rect width="1160" height="760" rx="20" fill="#091321"/>
+  <text x="30" y="38" class="tag">03 / CAPTURE EACH PASS</text>
+  <path class="flow" d="M632 33h44"/><text x="688" y="39">Data</text>
+  <path class="control" d="M772 33h44"/><text x="828" y="39">Catalog, trigger or access decision</text>
+
+  <g transform="translate(30 65)">
+    <rect class="box" width="240" height="90" rx="12"/>
+    <text class="head" x="16" y="35">Lambda &#183; scanner</text><text x="16" y="64">13 sends &#183; 12 receipts</text>
+  </g>
+  <g transform="translate(315 65)">
+    <rect class="box" width="240" height="90" rx="12"/>
+    <text class="head" x="16" y="35">SQS &#183; Standard</text><text x="16" y="64">Buffer + retry</text>
+  </g>
+  <g transform="translate(600 65)">
+    <rect class="box" width="240" height="90" rx="12"/>
+    <text class="head" x="16" y="35">Lambda &#183; ingest</text><text x="16" y="64">Validate each message</text>
+  </g>
+  <g transform="translate(885 65)">
+    <rect class="box data" width="245" height="90" rx="12"/>
+    <text class="head" x="16" y="35">S3 &#183; Bronze</text><text x="16" y="64">13 JSON objects</text>
+  </g>
+  <path class="flow" d="M270 110h42"/><path class="flow" d="M555 110h42"/><path class="flow" d="M840 110h42"/>
+  <path class="flow" d="M435 155v42"/>
+  <g transform="translate(315 200)">
+    <rect class="box bad" width="240" height="77" rx="12"/>
+    <text class="head" x="16" y="30">SQS &#183; DLQ</text><text x="16" y="56">Unreadable after retries</text>
+  </g>
+  <text x="30" y="226">CloudWatch: logs and depth</text>
+  <text x="30" y="252">IAM: one role per task</text>
+  <path class="control" d="M1007 155v42"/>
+  <g transform="translate(885 200)">
+    <rect class="box access" width="245" height="77" rx="12"/>
+    <text class="head" x="16" y="30">Glue crawler</text><text x="16" y="56">Catalog: payments</text>
+  </g>
+  <path class="control" d="M1007 277v38H435v47"/>
+  <text x="630" y="301">Workflow: run job on success</text>
+  <path class="flow" d="M885 140H864V180H579V341H505V362"/>
+  <text x="594" y="207">Read new files</text>
+  <text x="30" y="339" class="tag">04 / RECONCILE</text>
+  <text x="30" y="358" style="font-size:14px;fill:#8eead1">Medallion: Bronze &#8594; Silver &#8594; Gold (review = quarantine, not a layer)</text>
+  <g transform="translate(30 365)">
+    <rect class="box data" width="240" height="90" rx="12"/>
+    <text class="head" x="16" y="35">S3 &#183; static tariff CSV</text><text x="16" y="64">15 plazas &#183; 45 rows</text>
+  </g>
+  <g transform="translate(315 365)">
+    <rect class="box" width="240" height="90" rx="12"/>
+    <text class="head" x="16" y="35">Glue &#183; PySpark</text><text x="16" y="64">Deduplicate + left join</text>
+  </g>
+  <path class="flow" d="M270 410h42"/>
+  <path class="flow" marker-start="url(#arrow)" d="M558 410h39"/>
+  <g transform="translate(600 365)">
+    <rect class="box data" width="240" height="90" rx="12"/>
+    <text class="head" x="16" y="35">S3 &#183; staging</text><text x="16" y="64">Append, then read all</text>
+  </g>
+  <path class="flow" d="M435 455v52"/><path class="flow" d="M435 480H150v27"/><path class="flow" d="M435 480v32"/><path class="flow" d="M555 555H600"/>
+  <text x="568" y="548" style="font-size:13px;fill:#a7b6ca">aggregate</text>
+  <g transform="translate(30 510)">
+    <rect class="box bad" width="240" height="90" rx="12"/>
+    <text class="head" x="16" y="35">S3 &#183; review</text><text x="16" y="64">2 disputed &#183; &#8377;175</text>
+  </g>
+  <g transform="translate(315 510)">
+    <rect class="box data" width="240" height="90" rx="12"/>
+    <text class="head" x="16" y="35">S3 &#183; Silver</text><text x="16" y="64">10 trips &#183; Parquet</text>
+  </g>
+  <g transform="translate(600 510)">
+    <rect class="box data" width="240" height="90" rx="12"/>
+    <text class="head" x="16" y="35">S3 &#183; Gold</text><text x="16" y="64">9 groups &#183; &#8377;980 paid</text>
+  </g>
+  <text x="885" y="480" class="tag">05 / GOVERN</text>
+  <g transform="translate(885 510)">
+    <rect class="box access" width="245" height="90" rx="12"/>
+    <text class="head" x="16" y="35">Lake Formation</text><text x="16" y="64">Registered Silver + filter</text>
+  </g>
+  <path class="control" d="M555 555H870"/><path class="control" d="M1007 600v27H797v20"/>
+  <path class="flow" d="M435 600v47"/>
+  <g transform="translate(600 650)">
+    <rect class="box" width="240" height="80" rx="12"/>
+    <text class="head" x="16" y="31">Athena &#183; engine 3</text><text x="16" y="58">Same trip table</text>
+  </g>
+  <path class="flow" d="M600 690h-42"/><path class="flow" d="M840 690h42"/>
+  <g transform="translate(315 650)">
+    <rect class="box access" width="240" height="80" rx="12"/>
+    <text class="head" x="16" y="31">Analyst</text><text x="16" y="58">All 10 &#183; full schema</text>
+  </g>
+  <g transform="translate(885 650)">
+    <rect class="box access" width="245" height="80" rx="12"/>
+    <text class="head" x="16" y="31">Regional support</text><text x="16" y="58">4 at P01 &#183; safe fields</text>
+  </g>
+  <text x="30" y="678">Builder checks review</text><text x="30" y="704">and Gold in Athena.</text>
+</svg>

@@ -253,8 +253,8 @@
             <tr><th scope="col">Setting</th><th scope="col">Where</th><th scope="col">Lab value</th><th scope="col">Why</th></tr>
           </thead>
           <tbody>
-            <tr><td class="font-semibold text-zinc-100">Lambda timeout</td><td>Function configuration</td><td>30 s</td><td>Enough for cold start + <code class="font-mono">get_object</code> on small JSON</td></tr>
-            <tr><td class="font-semibold text-zinc-100">Queue visibility timeout</td><td>SQS queue attributes</td><td>180 s (6 × 30)</td><td>Room for Lambda retries while messages stay hidden</td></tr>
+            <tr><td class="font-semibold text-zinc-100">Lambda timeout</td><td>Function configuration</td><td>5 s</td><td>Small JSON + one <code class="font-mono">get_object</code>; pairs with 30 s visibility</td></tr>
+            <tr><td class="font-semibold text-zinc-100">Queue visibility timeout</td><td>SQS queue attributes</td><td>30 s (6 × 5)</td><td>Matches a fast validator; messages reappear quickly for DLQ demos</td></tr>
             <tr><td class="font-semibold text-zinc-100">Batch size</td><td>Event source mapping</td><td>5</td><td>Easier to see partial failure in logs than with 10</td></tr>
             <tr><td class="font-semibold text-zinc-100">Maximum concurrency</td><td>Event source mapping</td><td>2 (optional)</td><td>Simulates protecting a downstream API or DB</td></tr>
             <tr><td class="font-semibold text-zinc-100">maxReceiveCount</td><td>Redrive policy</td><td>3</td><td>Same as Day 1 DLQ demo</td></tr>
@@ -345,14 +345,14 @@
       <ol class="mt-8 space-y-6 max-w-4xl">
         <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
           <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 1</span>Create or reuse queues</p>
-          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Run the Day 1 demo script to create both queues, but set <code class="font-mono">VisibilityTimeout</code> to <strong class="text-zinc-200">180</strong> instead of 5. Keep <code class="font-mono">maxReceiveCount: 3</code>.</p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Run <code class="font-mono">Week_04/demo/run_week04_demo.py</code> or create both queues with <code class="font-mono">VisibilityTimeout</code> <strong class="text-zinc-200">30</strong> and Lambda timeout <strong class="text-zinc-200">5 s</strong> (6 × rule). Keep <code class="font-mono">maxReceiveCount: 3</code>.</p>
         </li>
         <li class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5">
           <p class="font-semibold text-white"><span class="font-mono text-sky-300 mr-2">Step 2</span>Create the Lambda function</p>
           <ul class="text-sm text-zinc-400 mt-2 space-y-1 list-disc pl-5">
             <li>Name: <code class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-sqs-order-validator</code></li>
             <li>Runtime Python 3.12 · role <code class="font-mono"><span class="var">&lt;userid&gt;</span>-lambda-role</code> (S3 workspace + your <code class="font-mono">&lt;userid&gt;-*</code> queues + logs)</li>
-            <li>Timeout <strong class="text-zinc-200">30 s</strong> · memory <strong class="text-zinc-200">256 MB</strong></li>
+            <li>Timeout <strong class="text-zinc-200">5 s</strong> (fast S3 read + validate) · memory <strong class="text-zinc-200">256 MB</strong></li>
             <li>Environment: <code class="font-mono">VALIDATION_LOG_PREFIX=workspace/&lt;userid&gt;/validation/</code></li>
           </ul>
         </li>

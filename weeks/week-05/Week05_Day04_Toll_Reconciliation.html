@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 4 · Reconcile toll payments with Glue | KeystoneEduTech</title>
+<link rel="stylesheet" href="toll/lab.css">
+<script defer src="toll/lab.js"></script>
+</head>
+<body>
+<header><nav aria-label="Project"><a href="index.html">KeystoneEduTech / Week 05</a>
+<a href="Week05_Day03_Toll_Payment_Ingestion.html">03 Capture</a>
+<a href="#brief" aria-current="page">04 Reconcile</a>
+<a href="Week05_Day05_Toll_Governance.html">05 Govern</a><span aria-live="polite"></span></nav></header>
+<main>
+<section id="brief">
+  <div class="kicker">Toll lake · Part 2 of 3 · <strong>50 minutes</strong> (ingestion done on Day 3)</div>
+  <h1>Where did ₹255 go?</h1>
+  <p class="lead">Yesterday you saved every scanner message in S3. Today Finance asks a plain question: “Add up everything marked PAID.” They get ₹1,235. Their ledger says only ₹980 is correct. Your job is to explain every rupee of difference — without deleting the raw files.</p>
+  <p><strong>Day 4 in one sentence:</strong> join live receipts (JSON) with the official price list (CSV), remove duplicate receipt IDs, split “good trips” from “needs human review,” and publish daily totals Finance can sign.</p>
+  <div class="links"><a href="#problem">Problem recap</a><a href="#rules">Decisions</a><a href="#catalog">Catalog</a><a href="#bronze">Raw SQL</a><a href="#job">Spark job</a><a href="#outputs">Output tables</a><a href="#workflow">Workflow</a><a href="#balance">Prove the balance</a></div>
+  <form method="get"><label>Keystone userid <input name="student" placeholder="e.g. abhila" pattern="[a-z][a-z0-9_]{0,30}" required></label><button>Fill in my names</button><small>Check your userid before copying any command.</small></form>
+  <noscript>Enable JavaScript for the Glue role commands and name substitution.</noscript>
+</section>
+
+<section id="problem">
+  <div class="kicker">01 / Problem statement — why we cannot stop at raw JSON</div>
+  <h2>Raw data answers the wrong question</h2>
+  <p>Day 3 gave you a folder of JSON files — one file per SQS message. That is honest storage, but Finance cannot close the books from it directly because:</p>
+  <ul>
+    <li>Some messages are <strong>duplicates</strong> of the same <code>receipt_id</code> (scanner retry).</li>
+    <li>Some rows are <strong>PAID</strong> but priced wrong compared to <a href="Week05_Day03_Toll_Payment_Ingestion.html#case">tariffs.csv</a>.</li>
+    <li>Some rows are <strong>DECLINED</strong> — real trips, but ₹0 collected; they still matter to Operations.</li>
+    <li>One row may reference <strong>plaza P99</strong>, which is not on the price list at all.</li>
+  </ul>
+  <h3>The reconciliation question (say it out loud)</h3>
+  <p>“For each unique receipt, did the scanner charge the official price? If yes, put it in the <strong>clean trips</strong> table. If no, put it in <strong>review</strong>. Then sum PAID fees only from clean trips, per day / plaza / vehicle class.”</p>
+  <p>You will implement that idea with <strong>Glue</strong> (crawler + PySpark job) and check it with <strong>Athena SQL</strong>. You are not fixing data by hand in the console.</p>
+</section>
+
+<section id="rules">
+  <div class="kicker">02 / Business rules for the join · 10 min</div>
+  <h2>Count each trip once. Count money only when payment is PAID and price is correct.</h2>
+  <p>Start with Day 03’s <strong>45-row</strong> tariffs (15 cities × 3 vehicle types) and one clean run of 13 messages in Bronze. Confirm the producer has stopped and the queue has drained. Ignore the one bad message you sent to the DLQ on purpose. Work as your student login in Mumbai. Use <code>wg_STUDENT</code> and <code>AwsDataCatalog</code> in Athena. Run each SQL statement separately.</p>
+  <div class="grid">
+    <article><h3>R001-01 vs R001-10</h3><p>Both paid ₹80 at P01. The first ID appears twice. Keep one copy of each ID. Deduplicating by amount and plaza would lose a paying car. Different contents under one ID are a conflict: stop publication.</p></article>
+    <article><h3>R001-03 vs R001-09</h3><p>Both were declined. One tag expired and the other is Active. They are valid trips worth zero collected rupees. Only the first belongs on the tag exception list.</p></article>
+    <article><h3>R001-11 vs R001-12</h3><p>P99 has no tariff (not in the 15-city list). <strong>Warangal (P02)</strong> Car was charged ₹95 instead of ₹90. Hold the entire amounts — a human decides refund vs correction.</p></article>
+  </div>
+  <p><strong>How to think about the SQL join (plain version).</strong> Put all payment receipts on the <strong>left</strong>. Try to attach the matching row from the price CSV using <strong>both</strong> plaza and vehicle class. Use a <strong>LEFT JOIN</strong> so a payment without a price (like P99) still appears, flagged as a problem. If you used INNER JOIN, P99 would vanish and Finance would think the problem never happened. If the CSV had duplicate prices for the same plaza+class, the join could invent extra money — that is why we require exactly 9 unique keys.</p>
+  <details><summary>Trace the data path on the project diagram</summary><figure><a href="toll/architecture.svg" target="_blank" rel="noopener"><img src="toll/architecture.svg" alt="Bronze and a tariff file feed one Glue job that writes review, Silver trips, then Gold aggregates."></a><figcaption>Trace R001-11 to review. Trace R001-03 to Silver and a zero-collection Gold group.</figcaption></figure></details>
+</section>
+
+<section id="catalog">
+  <div class="kicker">03 / Catalog databases, role and crawler · 20 min</div>
+  <h2>Tell Athena where the files live</h2>
+  <ol>
+    <li>Run Day 03’s identity checks in CloudShell. In Glue → Data Catalog → Databases → Add database create <code>de_STUDENT_toll_raw</code>. Leave Location empty. Use IAM access control for new tables in this lab’s raw database. Only the builder and Glue need the raw data.</li>
+    <li>Create <code>de_STUDENT_toll_curated</code> separately. In Lake Formation → Databases → select that database → Edit → clear <strong>Use only IAM access control for new tables in this database</strong>. Check that your builder has CREATE_TABLE and DESCRIBE here. Do not change account defaults or any database from earlier lessons.</li>
+    <li>Run the role block below in CloudShell. In IAM verify <code>STUDENT-toll-glue-role</code> trusts Glue. The crawler and job share it for this lab. It can read the project, write only its processing areas and update metadata in the raw database.</li>
+  </ol>
+  <details><summary>CloudShell · create the Glue execution role with the student boundary</summary><pre data-role="glue">Enable JavaScript to display this role.</pre></details>
+  <p>If the raw database uses Lake Formation permissions, grant the Glue role DESCRIBE and CREATE_TABLE there, then DESCRIBE, ALTER and SELECT on <code>payments</code> once created. Leave Bronze unregistered for this IAM-based job. If settings are locked or the builder cannot grant, ask the trainer. Do not grant general access to the class.</p>
+  <h3>Register the known CSV format</h3>
+  <p>In Athena run the following once. We specify the format because this tiny CSV has a header, no quoted commas and a known contract. The job reads that same CSV by S3 path; this catalog entry lets you verify it independently.</p>
+  <pre>CREATE EXTERNAL TABLE de_STUDENT_toll_raw.tariffs (
+  plaza_id string, plaza_name string, state string, vehicle_class string, expected_fee bigint
+)
+ROW FORMAT DELIMITED FIELDS TERMINATED BY ','
+STORED AS TEXTFILE
+LOCATION 's3://STUDENT-keystone-toll-lake/refdata/'
+TBLPROPERTIES ('skip.header.line.count'='1');</pre>
+  <pre>SELECT count(*) AS rows_seen,
+       count(DISTINCT concat(plaza_id, ':', vehicle_class)) AS unique_keys,
+       count(expected_fee) AS numeric_fees
+FROM de_STUDENT_toll_raw.tariffs;</pre>
+  <p>All three counts must be <strong>45</strong> (15 plazas × Car/Bus/Truck). If not, re-upload <a href="toll/tariffs.csv" download>tariffs.csv</a> before joining.</p>
+  <h3>Discover the streaming source</h3>
+  <ol>
+    <li>Glue → Crawlers → Create crawler → <code>STUDENT-toll-raw-crawler</code>. Data not yet mapped → Add data source → S3 → in this account → <code>s3://STUDENT-keystone-toll-lake/raw/payments/</code>. Crawl all subfolders. Do not point at the entire lake.</li>
+    <li>Use the existing toll Glue role. Leave Lake Formation credentials off for this unregistered source. Output database <code>de_STUDENT_toll_raw</code>, table prefix blank, schedule On demand. Create → Run crawler once.</li>
+    <li>Wait for Ready and Last run Succeeded. In Tables verify <code>payments</code>, classification JSON, eleven columns, <code>fee</code> numeric and <code>event_ts</code> string. Check Location ends with <code>/raw/payments/</code>. A successful crawler is not proof of the right schema.</li>
+  </ol>
+  <details><summary>Recovery if crawler creation is denied or it guesses the wrong table</summary>
+    <p>Check region, role trust, PassRole and database CREATE_TABLE with the trainer. The shared account may restrict the standard crawler log group. If there is no <code>payments</code> table, the explicit definition below lets you continue manually. If a wrong definition already exists, have the trainer correct only that lab entry first. Never drop a shared database. Skip the workflow until the crawler works.</p>
+    <pre>CREATE EXTERNAL TABLE de_STUDENT_toll_raw.payments (
+  receipt_id string, event_ts string, plaza_id string, vehicle_class string,
+  fee bigint, tag_status string, payment_status string, tag_id string,
+  driver_full_name string, driver_bank_account_num string, driver_home_address string
+)
+ROW FORMAT SERDE 'org.openx.data.jsonserde.JsonSerDe'
+LOCATION 's3://STUDENT-keystone-toll-lake/raw/payments/'
+TBLPROPERTIES ('classification'='json');</pre>
+  </details>
+  <label class="check"><input type="checkbox">I have two databases, a 45-row reference table and a JSON table pointing only at Bronze.</label>
+</section>
+
+<section id="bronze">
+  <div class="kicker">04 / Measure before fixing · 10 min</div>
+  <h2>Prove the scanner’s total</h2>
+  <pre>SELECT count(*) AS messages, count(DISTINCT receipt_id) AS passes,
+       sum(CASE WHEN payment_status = 'PAID' THEN fee ELSE 0 END) AS raw_paid
+FROM de_STUDENT_toll_raw.payments;</pre>
+  <p>Baseline: 13, 12, 1235. If you retried run 1 you may see more messages and money but still 12 IDs. More than 12 distinct IDs means another run has arrived. Do not delete evidence to match the example.</p>
+  <pre>SELECT receipt_id, count(*) AS copies, min(fee) AS low, max(fee) AS high
+FROM de_STUDENT_toll_raw.payments
+GROUP BY receipt_id HAVING count(*) &gt; 1;</pre>
+  <p>R001-01 appears twice. Equal prices alone do not prove the whole record is identical. The Spark job checks all fields. Now predict which unique payments will miss the tariff contract:</p>
+  <pre>WITH one_pass AS (
+  SELECT DISTINCT receipt_id, plaza_id, vehicle_class, fee, payment_status
+  FROM de_STUDENT_toll_raw.payments
+)
+SELECT p.receipt_id, p.plaza_id, p.fee, t.expected_fee
+FROM one_pass p LEFT JOIN de_STUDENT_toll_raw.tariffs t
+  ON p.plaza_id = t.plaza_id AND p.vehicle_class = t.vehicle_class
+WHERE t.plaza_id IS NULL OR p.fee &lt;&gt; t.expected_fee
+ORDER BY p.receipt_id;</pre>
+  <label class="check"><input type="checkbox">I can explain the ₹80 duplicate, the missing P99 rate and the ₹95 mismatch without changing a raw file.</label>
+</section>
+
+<section id="job">
+  <div class="kicker">05 / Glue Spark job · 20 min</div>
+  <h2>Process new files without forgetting earlier receipts</h2>
+  <p><a href="toll/curate.py" download>Download curate.py</a> and open it in your editor. Read the four SQL statements first. Then find the calls to <code>job.init</code> and <code>job.commit</code>. Which files does the bookmark protect?</p>
+  <ol>
+    <li><strong>Reference:</strong> read the entire CSV every time. Stop before publishing if all 45 plaza+class prices are not complete, positive and unique. A change to the CSV would reprice history; freeze this file for the class.</li>
+    <li><strong>Incremental input:</strong> a Glue DynamicFrame reads the catalog table with a stable <code>payments_v1</code> transformation context. Convert new rows to a Spark DataFrame, normalise fee to BIGINT and append to private <code>stage/</code> Parquet. A no-new-files run skips this append.</li>
+    <li><strong>Business identity:</strong> read all staged history, collapse exact copies and stop on different versions of one receipt. A bookmark remembers source files, not receipt IDs. A new object can still be a replay.</li>
+    <li><strong>Classify:</strong> left join to the rates. Keep OK rows in Silver, send NO_TARIFF and FEE_MISMATCH to review. Group Silver by local date, plaza and class. Count every accepted pass, but add only PAID fees.</li>
+    <li><strong>Publish:</strong> replace each snapshot and commit last. The stage holds the older rows needed to rebuild a complete result. Overwriting Silver from only new files would erase yesterday’s data. The three writes are not atomic: query only after success.</li>
+  </ol>
+  <h3>Create the job, but check the billable settings before Run</h3>
+  <ol>
+    <li>In your lake bucket <code>STUDENT-keystone-toll-lake</code> create folder <code>scripts/</code> and upload <code>curate.py</code>. In Glue → ETL jobs → Script editor → Spark → Upload and edit the same file, or paste its contents into a blank Spark script.</li>
+    <li>Job details: <code>STUDENT-toll-curate-job</code>, role <code>STUDENT-toll-glue-role</code>, Glue 5.0, Python 3, G.1X, <strong>2 workers</strong>, autoscaling off, timeout 10 minutes, retries 0, max concurrent runs 1. Job bookmark <strong>Enable</strong>. Do not start an interactive notebook.</li>
+    <li>Advanced properties: script filename <code>curate.py</code>, script path <code>s3://STUDENT-keystone-toll-lake/scripts/</code>, temporary path <code>s3://STUDENT-keystone-toll-lake/temp/</code>. Disable Spark UI event logging or point its path inside this temp prefix. Avoid the account-wide default assets bucket.</li>
+    <li>Job parameters → Add <code>--userid</code> = <code>STUDENT</code> and <code>--custom-logGroup-prefix</code> = <code>/aws-glue/STUDENT-toll</code>. Use those exact argument names. Save, reopen the details and verify them. Run once.</li>
+    <li>Runs → select run → Output logs. Expect <code>new_bronze_rows 13</code>, <code>unique 12 silver 10 review 2</code> and a sum of 980. Inspect the S3 output paths below. Do not count Parquet files as trips.</li>
+  </ol>
+  <pre>s3://STUDENT-keystone-toll-lake/
+  refdata/tariffs.csv                      static reference (Day 3 upload)
+  raw/payments/                            unmodified JSON from ingest
+  stage/                                   private, append-only history
+  curated/trip_receipts/year=2026/month=12/day=18/plaza_id=P01/
+  review/                                  discrepancies, no driver fields
+  analytics/daily_totals/                   daily groups, no driver fields
+  scripts/curate.py                        Glue job script
+  temp/                                    job scratch space</pre>
+  <aside><strong>Cost checkpoint.</strong> A four-minute G.1X run with two workers uses 2 × 4 ÷ 60 ≈ 0.133 DPU-hours, before any billing minimum. Multiply by your region’s current price. Crawlers, Athena scans, logs, S3, SQS and Lambda have separate charges. The small files and single writer here are for inspection, not a production sizing recommendation.</aside>
+  <label class="check"><input type="checkbox">The Spark run succeeded and I can locate the staged history and all three published outputs.</label>
+</section>
+
+<section id="outputs">
+  <div class="kicker">06 / Three output tables · 15 min</div>
+  <h2>Publish the contract explicitly</h2>
+  <p>Use the builder’s Athena workgroup. Run each definition once. Keeping Silver partition keys out of the ordinary columns matches Spark’s directory layout. The values are strings to preserve leading zeroes. The catalog holds pointers; creating a table does not copy rows.</p>
+  <h3>Silver · one accepted trip per receipt</h3>
+  <pre>CREATE EXTERNAL TABLE de_STUDENT_toll_curated.trip_receipts (
+  receipt_id string, event_ts string, plaza_name string, vehicle_class string,
+  fee bigint, payment_status string, tag_status string, tag_id string,
+  driver_full_name string, driver_bank_account_num string, driver_home_address string
+)
+PARTITIONED BY (`year` string, `month` string, `day` string, plaza_id string)
+STORED AS PARQUET
+LOCATION 's3://STUDENT-keystone-toll-lake/curated/trip_receipts/';</pre>
+  <pre>MSCK REPAIR TABLE de_STUDENT_toll_curated.trip_receipts;</pre>
+  <pre>SHOW PARTITIONS de_STUDENT_toll_curated.trip_receipts;</pre>
+  <p>Expect P01, P02 and P03 for 2026/12/18. No P99. Repair discovers new Hive-style paths, not changed row counts. Run it again for new dates or plazas, not after every payment.</p>
+  <h3>Review · one disputed trip per receipt</h3>
+  <pre>CREATE EXTERNAL TABLE de_STUDENT_toll_curated.payment_review (
+  receipt_id string, event_ts string, plaza_id string, vehicle_class string,
+  fee bigint, expected_fee bigint, payment_status string, tag_status string,
+  decision string
+)
+STORED AS PARQUET
+LOCATION 's3://STUDENT-keystone-toll-lake/review/';</pre>
+  <h3>Gold · one row per day, plaza and vehicle class</h3>
+  <pre>CREATE EXTERNAL TABLE de_STUDENT_toll_curated.daily_totals (
+  business_date string, plaza_id string, vehicle_class string,
+  passes bigint, paid_count bigint, collected bigint
+)
+STORED AS PARQUET
+LOCATION 's3://STUDENT-keystone-toll-lake/analytics/daily_totals/';</pre>
+  <p>The builder checks Gold and review. Tomorrow’s two reader roles will query only <code>trip_receipts</code>. Creating sibling tables does not entitle either reader to them.</p>
+  <label class="check"><input type="checkbox">I registered three tables and can see exactly three Silver partitions.</label>
+</section>
+
+<section id="workflow">
+  <div class="kicker">07 / Workflow and two triggers · 15 min</div>
+  <h2>Run the chain again without new payments</h2>
+  <p>Predict the result: should a second job produce no report, a double report or the same report? Use the workflow for the second run, not an independent crawler click.</p>
+  <ol>
+    <li>Glue → Workflows → Add workflow → <code>STUDENT-toll-close</code> → maximum concurrent runs 1 → Create. Open its graph.</li>
+    <li>Add trigger → Create new → <code>STUDENT-toll-start</code> → On demand. Add node → Crawlers → choose your raw crawler. The start trigger launches this crawler.</li>
+    <li>Select the crawler → Add trigger → Create new → <code>STUDENT-toll-after-crawl</code> → Event/conditional. Watch this crawler for <strong>SUCCEEDED</strong>. Add node → Jobs → your curate job. Save and activate the conditional trigger. Leave the start trigger on demand, not scheduled.</li>
+    <li>Actions → Run workflow. History → select the run → View run details. Confirm crawler success precedes job start. Opening the crawler and choosing Run outside the workflow does not test this dependency.</li>
+  </ol>
+  <p>With unchanged input the second job should log zero new Bronze rows and rebuild the same snapshots from stage. If a file was modified or landed late it can be read again; deduplication still protects the business totals. <a href="https://docs.aws.amazon.com/glue/latest/dg/monitor-continuations.html">AWS bookmark behaviour</a> explains the source timestamps and why resetting a bookmark does not clear the target.</p>
+  <details><summary>Optional replay test with a real new SQS message</summary>
+    <p>Enable the mapping, invoke the producer with <code>{"run":1}</code> again, wait until Bronze reaches 26 objects and disable the mapping. Run the workflow once more. There are now 13 more sends but still 12 distinct IDs, ten accepted trips and ₹980. This extra run costs money; get instructor approval. Do not reset the bookmark or remove stage.</p>
+  </details>
+  <label class="check"><input type="checkbox">The workflow ran in order. I can explain why an unchanged input does not empty Silver.</label>
+</section>
+
+<section id="balance">
+  <div class="kicker">08 / Finance sign-off · 10 min</div>
+  <h2>Prove the balance from both sides</h2>
+  <pre>SELECT decision, receipt_id, fee, expected_fee
+FROM de_STUDENT_toll_curated.payment_review ORDER BY receipt_id;</pre>
+  <pre>SELECT count(*) AS groups_seen, sum(passes) AS accepted,
+       sum(paid_count) AS paid, sum(collected) AS rupees
+FROM de_STUDENT_toll_curated.daily_totals;</pre>
+  <pre>WITH unique_payments AS (
+  SELECT DISTINCT receipt_id, fee, payment_status FROM de_STUDENT_toll_raw.payments
+), balance AS (
+  SELECT
+    (SELECT sum(fee) FROM unique_payments WHERE payment_status='PAID') AS scanned,
+    (SELECT sum(fee) FROM de_STUDENT_toll_curated.payment_review
+      WHERE payment_status='PAID') AS held,
+    (SELECT sum(collected) FROM de_STUDENT_toll_curated.daily_totals) AS booked
+)
+SELECT *, scanned - coalesce(held, 0) - booked AS unexplained FROM balance;</pre>
+  <p><strong>Answer:</strong> nine groups, ten accepted passes, seven paid. ₹1,235 − ₹80 repeated = ₹1,155 unique paid. Hold ₹175 for review. Book ₹980. Unexplained = ₹0. A balanced amount alone is not enough: compare the pass counts as well.</p>
+  <details><summary>Diagnostics · stop at the first broken check</summary>
+    <p><strong>Table not found:</strong> check the catalog, region, database, crawler prefix and transformation source name. <strong>AccessDenied:</strong> identify the principal first. The builder runs Athena, while the job role needs the script, reference, stage, temp, raw metadata and outputs. Check the failed ARN with the trainer; never remove the boundary.</p>
+    <p><strong>Empty Silver query:</strong> inspect S3, table location and SHOW PARTITIONS before rerunning Spark. <strong>Stage missing but the bookmark has advanced:</strong> stop readers. With trainer approval and complete Bronze, reset this job’s bookmark and rebuild stage from Bronze. <strong>Older totals after failure:</strong> wait for a complete successful rerun; overwrites are separate operations. If an ID conflicts, investigate the source first.</p>
+  </details>
+  <label class="check"><input type="checkbox">My unexplained amount is zero. I saved the workflow run ID, review rows and Gold counts, without exporting driver data.</label>
+  <p>Leave the job idle and the workflow on demand. Do not delete the catalog, Parquet or stage before the access exercise.</p>
+</section>
+</main>
+<footer><a href="Week05_Day03_Toll_Payment_Ingestion.html">← Day 03 · Ingestion</a><a href="Week05_Day05_Toll_Governance.html">Day 05 · Govern the trip table →</a></footer>
+</body>
+</html>

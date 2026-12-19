@@ -1,0 +1,46 @@
+plaza_id,plaza_name,state,vehicle_class,expected_fee
+P01,Hyderabad,Telangana,Car,80
+P01,Hyderabad,Telangana,Bus,150
+P01,Hyderabad,Telangana,Truck,200
+P02,Warangal,Telangana,Car,90
+P02,Warangal,Telangana,Bus,160
+P02,Warangal,Telangana,Truck,210
+P03,Nizamabad,Telangana,Car,70
+P03,Nizamabad,Telangana,Bus,140
+P03,Nizamabad,Telangana,Truck,180
+P04,Karimnagar,Telangana,Car,85
+P04,Karimnagar,Telangana,Bus,155
+P04,Karimnagar,Telangana,Truck,205
+P05,Khammam,Telangana,Car,75
+P05,Khammam,Telangana,Bus,145
+P05,Khammam,Telangana,Truck,190
+P06,Mahbubnagar,Telangana,Car,72
+P06,Mahbubnagar,Telangana,Bus,142
+P06,Mahbubnagar,Telangana,Truck,185
+P07,Nalgonda,Telangana,Car,78
+P07,Nalgonda,Telangana,Bus,148
+P07,Nalgonda,Telangana,Truck,195
+P08,Siddipet,Telangana,Car,82
+P08,Siddipet,Telangana,Bus,152
+P08,Siddipet,Telangana,Truck,202
+P09,Visakhapatnam,Andhra Pradesh,Car,88
+P09,Visakhapatnam,Andhra Pradesh,Bus,158
+P09,Visakhapatnam,Andhra Pradesh,Truck,208
+P10,Vijayawada,Andhra Pradesh,Car,92
+P10,Vijayawada,Andhra Pradesh,Bus,162
+P10,Vijayawada,Andhra Pradesh,Truck,215
+P11,Guntur,Andhra Pradesh,Car,76
+P11,Guntur,Andhra Pradesh,Bus,146
+P11,Guntur,Andhra Pradesh,Truck,188
+P12,Nellore,Andhra Pradesh,Car,74
+P12,Nellore,Andhra Pradesh,Bus,144
+P12,Nellore,Andhra Pradesh,Truck,186
+P13,Tirupati,Andhra Pradesh,Car,86
+P13,Tirupati,Andhra Pradesh,Bus,156
+P13,Tirupati,Andhra Pradesh,Truck,203
+P14,Kakinada,Andhra Pradesh,Car,79
+P14,Kakinada,Andhra Pradesh,Bus,149
+P14,Kakinada,Andhra Pradesh,Truck,196
+P15,Rajahmundry,Andhra Pradesh,Car,81
+P15,Rajahmundry,Andhra Pradesh,Bus,151
+P15,Rajahmundry,Andhra Pradesh,Truck,201

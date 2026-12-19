@@ -17,6 +17,7 @@ Published from branch **`main`**, site root. Open:
 | Week 2 index | [weeks/week-02/index.html](weeks/week-02/index.html) |
 | Week 3 index | [weeks/week-03/index.html](weeks/week-03/index.html) |
 | Week 4 index | [weeks/week-04/index.html](weeks/week-04/index.html) |
+| Week 5 index | [weeks/week-05/index.html](weeks/week-05/index.html) |
 
 Each week index links to day pages; each day page links back to its week index and **Course home** (`../../index.html` from a day file).
 
@@ -62,6 +63,16 @@ Five-day mini-project: clean orders locally (Days 1–3), logging & error handli
 | 4 | [Glue architecture, Data Catalog, and crawlers](weeks/week-04/Day_04_Glue_Architecture_Catalog_and_Crawlers.html) |
 | 5 | [GlueContext, DynamicFrames, and job bookmarks](weeks/week-04/Day_05_Glue_PySpark_DynamicFrames_and_Bookmarks.html) |
 | 6 | [Glue workflows, triggers, and DPU cost](weeks/week-04/Day_06_Glue_Workflows_Triggers_and_Cost.html) |
+
+### Week 5 — Toll lake capstone (access, ingestion, reconciliation, governance)
+
+| Day | Lesson |
+|-----|--------|
+| 1 | [Access troubleshooting and service icons](weeks/week-05/Week05_Day01_Access_Troubleshooting_and_Icons.html) |
+| 2 | [Lake Formation governance](weeks/week-05/Week05_Day02_AWS_Lake_Formation_Governance.html) |
+| 3 | [Toll payment ingestion (SQS → Lambda → Bronze)](weeks/week-05/Week05_Day03_Toll_Payment_Ingestion.html) |
+| 4 | [Toll reconciliation (Glue job &amp; Gold)](weeks/week-05/Week05_Day04_Toll_Reconciliation.html) |
+| 5 | [Toll governance (Lake Formation filters &amp; Athena roles)](weeks/week-05/Week05_Day05_Toll_Governance.html) |
 
 ### Companion code repo (Week 2 labs)
 

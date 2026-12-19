@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 5 · Govern and prove the toll lake | KeystoneEduTech</title>
+<link rel="stylesheet" href="toll/lab.css">
+<script defer src="toll/lab.js"></script>
+</head>
+<body>
+<header><nav aria-label="Project"><a href="index.html">KeystoneEduTech / Week 05</a>
+<a href="Week05_Day03_Toll_Payment_Ingestion.html">03 Capture</a>
+<a href="Week05_Day04_Toll_Reconciliation.html">04 Reconcile</a>
+<a href="#brief" aria-current="page">05 Govern</a><span aria-live="polite"></span></nav></header>
+<main>
+<section id="brief">
+  <div class="kicker">Toll lake · Part 3 of 3 · <strong>50 minutes</strong></div>
+  <h1>One receipt. Two different answers.</h1>
+  <p class="lead">The clean trip table from Day 4 has ten rows — but each row still contains bank account and home address. A <strong>Hyderabad (P01)</strong> call-center agent must help the driver without seeing that private data or trips from Warangal or Vijayawada. A headquarters analyst must still see everything for audits.</p>
+  <p><strong>Day 5 in one sentence:</strong> use Lake Formation so Athena returns different columns and rows depending on <em>which IAM role</em> runs the query — not depending on how careful someone types their SQL.</p>
+  <div class="links"><a href="#problem">Problem recap</a><a href="#baseline">Baseline</a><a href="#readers">Roles</a><a href="#results">Workgroups</a><a href="#register">Registration</a><a href="#grants">Grants</a><a href="#test">Role tests</a><a href="#demo">Demonstration</a><a href="#cleanup">Cleanup</a></div>
+  <form method="get"><label>Keystone userid <input name="student" placeholder="e.g. abhila" pattern="[a-z][a-z0-9_]{0,30}" required></label><button>Fill in my names</button><small>Use your own training login.</small></form>
+  <noscript>Enable JavaScript for the role commands and name substitution.</noscript>
+</section>
+
+<section id="problem">
+  <div class="kicker">01 / Problem statement — privacy is not “please don’t SELECT that column”</div>
+  <h2>Same table, two audiences</h2>
+  <p>Imagine support runs:</p>
+  <pre>SELECT * FROM trip_receipts;</pre>
+  <p>If their IAM user can read S3 or has a wide Athena grant, they still see bank accounts. Hiding columns in a dashboard is not enough for compliance. You need <strong>enforcement in the data lake</strong>:</p>
+  <ul>
+    <li><strong>Column rules:</strong> Support sees time, plaza, fee, tag status, payment status — not bank, address, or driver name.</li>
+    <li><strong>Row rules:</strong> Hyderabad support sees only <code>plaza_id = 'P01'</code>, not other cities on the network.</li>
+    <li><strong>Analyst role:</strong> Sees all ten trips and all columns (audit / fraud team).</li>
+  </ul>
+  <p>That is what Week 5 Day 1 and Day 2 prepared you for: Lake Formation filters + grants, Athena reading through temporary credentials.</p>
+  <h3>Story to role-play in class</h3>
+  <p>A bus driver calls: “Receipt <strong>R001-03</strong> — why was I charged?” The agent should answer with time, vehicle, fee, expired tag, and declined payment. If the agent can run SQL that returns <code>driver_bank_account_num</code> or receipt <strong>R001-02</strong> from another plaza, the lab has failed — even if their day-to-day query “usually” avoids those fields.</p>
+</section>
+
+<section id="baseline">
+  <div class="kicker">02 / Prove the data is ready · 10 min</div>
+  <h2>What should each login be able to show?</h2>
+  <div class="grid">
+    <article><h3>Builder</h3><p>Owns the lab setup and validates the Gold and review outputs. Uses the original student login. This identity can manage grants, so it cannot demonstrate what support sees.</p></article>
+    <article><h3>Analyst</h3><p>Reads all ten accepted trips and the full synthetic schema through Athena. Finds two tag exceptions. Has no direct S3 read on the data lake. Full access is the Day 01 audit requirement, not a default for every analyst.</p></article>
+    <article><h3>Hyderabad support</h3><p>Reads four P01 trips with operational fields only. Can find R001-03 but not R001-02 (Warangal). Cannot query a bank number or address, even when explicitly requested. Cannot open the analyst’s saved results.</p></article>
+  </div>
+  <p>As the builder, check the account and boundary from Day 03. Confirm Athena is in Mumbai, workgroup <code>wg_STUDENT</code>, catalog <code>AwsDataCatalog</code>. Run these individually. Baselines assume one unique run number.</p>
+  <pre>SELECT business_date, plaza_id, vehicle_class, passes, paid_count, collected
+FROM de_STUDENT_toll_curated.daily_totals
+ORDER BY business_date, plaza_id, vehicle_class;</pre>
+  <pre>SELECT plaza_id, count(*) AS trips,
+       sum(CASE WHEN payment_status='PAID' THEN fee ELSE 0 END) AS collected
+FROM de_STUDENT_toll_curated.trip_receipts
+GROUP BY plaza_id ORDER BY plaza_id;</pre>
+  <p>Hyderabad (P01): 4 trips, ₹360. Warangal (P02): 3 trips, ₹370. Nizamabad (P03): 3 trips, ₹250. The P01 Bus, P02 Car and P03 Bus groups each have one pass but zero collected. An absent group would tell a different story.</p>
+  <details><summary>Diagram · where access is enforced</summary>
+    <figure><a href="toll/architecture.svg" target="_blank" rel="noopener"><img src="toll/architecture.svg" alt="One Silver trip table is queried through Athena, with role-specific Lake Formation permissions."></a><figcaption>Athena checks the grant through Lake Formation and uses temporary access to the registered location. The query engine enforces the filter. An S3 object is not physically redacted.</figcaption></figure>
+    <p>A direct S3 grant on Bronze, stage or Silver could expose the same fields outside Athena. A shared result folder could expose them after a query. The reader roles below avoid both paths.</p>
+  </details>
+  <label class="check"><input type="checkbox">I can reproduce ten trips and ₹980 before changing access, and I know which identity I am using.</label>
+</section>
+
+<section id="readers">
+  <div class="kicker">03 / Three IAM roles · 15 min</div>
+  <h2>Separate the role that reads files from the people asking questions</h2>
+  <p>In the builder’s CloudShell run <code>aws sts get-caller-identity</code>. The trust policies assume <code>arn:aws:iam::275214305800:user/STUDENT</code>. If your own user ARN includes a path, use the exact returned IAM user ARN in both reader trust policies. If you are in another account or using a federated role, stop and ask your trainer for the correct principal. Never use a wildcard principal.</p>
+  <h3>Resource 1 · Lake Formation location role</h3>
+  <p>Expand and run the commands. <code>STUDENT-lf-toll-role</code> trusts Lake Formation and has S3 access only for the Silver location. The special <code>-lf-</code> name matters for PassRole. Do not switch into this service role.</p>
+  <details><summary>CloudShell · create the location role</summary><pre data-role="location">Enable JavaScript to display this role.</pre></details>
+  <h3>Resources 2 and 3 · human query roles</h3>
+  <p>Run these separately. Compare the workgroup and results paths. The roles can ask Athena to run SQL, look up curated metadata and call Lake Formation. Neither has <code>s3:GetObject</code> on the datasets bucket. The inline policies put a ceiling on which results they can read; they do not choose the allowed rows.</p>
+  <details><summary>CloudShell · create STUDENT-toll-analyst-role</summary><pre data-role="analyst">Enable JavaScript to display this role.</pre></details>
+  <details><summary>CloudShell · create STUDENT-toll-support-role</summary><pre data-role="support">Enable JavaScript to display this role.</pre></details>
+  <ol>
+    <li>IAM → Roles → open each role → Trust relationships and Permissions. Confirm the trust, boundary, inline policy and userid tag. Do not attach S3 read-only or managed administrator policies.</li>
+    <li>Lake Formation → Administrative roles and tasks. Confirm neither reader is a data lake administrator. Do not edit the class administrator list. Keep using your original login until the test section.</li>
+  </ol>
+  <label class="check"><input type="checkbox">I have three distinct roles. Only the location role can read Silver directly, and neither reader administers grants.</label>
+</section>
+
+<section id="results">
+  <div class="kicker">04 / Two Athena workgroups · 10 min</div>
+  <h2>Keep yesterday’s query results private too</h2>
+  <p>Lake Formation protects the table. It does not retroactively filter a CSV already written to Athena’s result bucket. Give each role its own workgroup and output prefix.</p>
+  <ol>
+    <li>Athena → Administration → Workgroups → Create workgroup. Select Athena SQL, engine version 3 and IAM authentication. Use a customer-owned S3 result location. Choose <strong>Override client-side settings</strong> and SSE-S3 encryption. Retain the trainer’s per-query scan limit. No additional execution role is needed for SQL.</li>
+    <li>Create <code>wg_STUDENT_toll_analyst</code> with result location <code>s3://aws-de-keystone-athena-results/query-results/STUDENT/toll/analyst/</code>.</li>
+    <li>Repeat for <code>wg_STUDENT_toll_support</code> with <code>s3://aws-de-keystone-athena-results/query-results/STUDENT/toll/support/</code>. Verify both workgroups are enabled and enforce their distinct locations. Do not change the original builder workgroup.</li>
+  </ol>
+  <label class="check"><input type="checkbox">Each reader’s IAM workgroup and S3 result path agree with its Athena settings.</label>
+</section>
+
+<section id="register">
+  <div class="kicker">05 / One governed location · 10 min</div>
+  <h2>Register just the data behind the trip table</h2>
+  <p>In Lake Formation → Data Catalog → Tables, open <code>de_STUDENT_toll_curated.trip_receipts</code>. Compare its Location with this URI, character by character:</p>
+  <pre>s3://STUDENT-keystone-toll-lake/curated/trip_receipts/</pre>
+  <ol>
+    <li>Lake Formation → Administration → Data lake locations. Check whether this exact prefix or an ancestor is already registered. Reuse an existing matching lab registration only if it uses the expected role and full mode. If a broader class registration overlaps, consult the trainer. Never deregister a shared location.</li>
+    <li>Register location → enter the URI above → choose <code>STUDENT-lf-toll-role</code> → use Lake Formation permission mode, <strong>not hybrid</strong> → Register. Confirm location and role in the list. Keep the bucket root, raw, stage, Gold and review outside this registration.</li>
+    <li>Data permissions → filter by your curated database and <code>trip_receipts</code>. Preserve the builder’s permissions. If <code>IAMAllowedPrincipals</code> has Super on that table, select that exact grant and revoke it. Check for broader all-tables or tag-based grants applying to the readers. If inherited from shared settings, ask the trainer rather than changing them.</li>
+    <li>Verify the database default for new tables is still cleared. Changing that default alone does not revoke an existing table grant. Verify your builder can grant SELECT on all rows and columns before continuing.</li>
+  </ol>
+  <aside><strong>Registration denied?</strong> Verify the exact role name, trust for <code>lakeformation.amazonaws.com</code>, PassRole, boundary and prefix. Do not grant readers S3 access to make an Athena query work. See <a href="https://docs.aws.amazon.com/lake-formation/latest/dg/registration-role.html">AWS registration requirements</a>.</aside>
+  <label class="check"><input type="checkbox">Only the intended Silver prefix is registered for this lab. The trip table has no IAMAllowedPrincipals Super grant.</label>
+</section>
+
+<section id="grants">
+  <div class="kicker">06 / One filter and four grants · 10 min</div>
+  <h2>Start from the columns an agent actually needs</h2>
+  <ol>
+    <li>Lake Formation → Data filters → Create new filter. Name <code>STUDENT-toll-hyderabad-desk</code>. Database <code>de_STUDENT_toll_curated</code>, table <code>trip_receipts</code>.</li>
+    <li>Choose <strong>Include columns</strong>. Select <code>receipt_id</code>, <code>event_ts</code>, <code>vehicle_class</code>, <code>fee</code>, <code>tag_status</code> and <code>payment_status</code>. Keep partition keys <code>year</code>, <code>month</code>, <code>day</code> and <code>plaza_id</code> available; include all four if shown. Partition keys cannot be hidden by column filtering. Do not include tag ID, driver details or other fields.</li>
+    <li>Row filter → enter the expression below without WHERE or a semicolon. Save. Including safe fields means a future private column will not automatically be added to support’s selection.</li>
+  </ol>
+  <pre>plaza_id = 'P01'</pre>
+  <h3>Grant in this order as the builder</h3>
+  <p>Lake Formation → Data permissions → Grant → IAM users and roles → Named Data Catalog resources. For each grant use the exact role, not the login or location role. Leave grantable permissions empty.</p>
+  <ol>
+    <li><strong>Analyst database:</strong> select <code>STUDENT-toll-analyst-role</code>, curated database only, database permission DESCRIBE → Grant.</li>
+    <li><strong>Support database:</strong> repeat database DESCRIBE for <code>STUDENT-toll-support-role</code>. This makes the database discoverable; it does not grant table reads.</li>
+    <li><strong>Analyst table:</strong> grant SELECT, all columns and all rows, on <code>trip_receipts</code> only to the analyst role.</li>
+    <li><strong>Support filter:</strong> choose the support role, curated database, trip table and the named <code>STUDENT-toll-hyderabad-desk</code> data filter. Grant SELECT on the filter only. Inspect the saved grant: it must name the filter. Do not also grant table SELECT, Super or write permissions to support.</li>
+  </ol>
+  <details><summary>CloudShell alternative for the fourth grant only</summary>
+    <p>Use this if the filter exists but the grant screen does not show it. Do not grant unfiltered access as a test.</p>
+    <pre>aws lakeformation grant-permissions --region ap-south-1 \
+  --principal DataLakePrincipalIdentifier=arn:aws:iam::275214305800:role/STUDENT-toll-support-role \
+  --permissions SELECT \
+  --resource '{"DataCellsFilter":{"TableCatalogId":"275214305800","DatabaseName":"de_STUDENT_toll_curated","TableName":"trip_receipts","Name":"STUDENT-toll-hyderabad-desk"}}'</pre>
+  </details>
+  <p>Lake Formation grants can combine. A wider grant can undo the intended restriction. See <a href="https://docs.aws.amazon.com/lake-formation/latest/dg/data-filtering-notes.html">AWS filtering limitations</a> and <a href="Week05_Day02_AWS_Lake_Formation_Governance.html#enforcement-order">Day 02’s enforcement order</a>.</p>
+  <label class="check"><input type="checkbox">The two readers have database DESCRIBE. Only the analyst has full-table SELECT. Support’s SELECT names the data filter.</label>
+</section>
+
+<section id="test">
+  <div class="kicker">07 / Positive and negative tests · 20 min</div>
+  <h2>Use the same unfiltered SQL twice</h2>
+  <p>AWS console → account menu → Switch role. Use account <code>275214305800</code> and the analyst role name without its ARN. Check the active role in the top bar, open Athena in Mumbai, select the matching workgroup and turn off result reuse. If the editor tries primary first, select your workgroup before running SQL. A denial on the wrong workgroup is not a passed privacy test.</p>
+  <h3>A · Analyst / wg_STUDENT_toll_analyst</h3>
+  <pre>SELECT plaza_id, count(*) AS trips
+FROM de_STUDENT_toll_curated.trip_receipts
+GROUP BY plaza_id ORDER BY plaza_id;</pre>
+  <p>Expect P01 = 4, P02 = 3, P03 = 3. Check field access without projecting any private value:</p>
+  <pre>SELECT count(driver_bank_account_num) AS bank_fields,
+       count(driver_home_address) AS address_fields
+FROM de_STUDENT_toll_curated.trip_receipts;</pre>
+  <p>Expect 10 and 10. Now answer Operations. This audit unions the review queue with accepted trips so a bad tariff cannot hide a tag exception. The analyst has only Silver, so first run the Silver query as analyst; run the combined check later as builder.</p>
+  <pre>SELECT receipt_id, event_ts, plaza_id, tag_status, payment_status
+FROM de_STUDENT_toll_curated.trip_receipts
+WHERE tag_status IN ('Expired', 'Invalid') ORDER BY receipt_id;</pre>
+  <p>R001-03 Expired and R001-05 Invalid. R001-09 is Active, even though the debit failed.</p>
+  <label class="check"><input type="checkbox">As analyst I proved full schema access, ten trips and two tag exceptions.</label>
+  <h3>B · Support / wg_STUDENT_toll_support</h3>
+  <p>Switch back to your original login, then switch to <code>STUDENT-toll-support-role</code>. Confirm the role and change workgroup to <code>wg_STUDENT_toll_support</code>. Repeat the first two analyst queries verbatim. The first must return only P01 = 4, with no SQL plaza restriction. The second must fail with an inaccessible or unresolved column.</p>
+  <pre>SELECT receipt_id, event_ts, plaza_id, vehicle_class, fee, tag_status, payment_status
+FROM de_STUDENT_toll_curated.trip_receipts
+WHERE receipt_id = 'R001-03';</pre>
+  <p>Read the answer aloud: “At 08:00:02 IST a bus passed Hyderabad. The quote was ₹150. The tag was expired and the payment was declined.” No personal information was needed.</p>
+  <pre>SELECT count(*) AS other_plaza
+FROM de_STUDENT_toll_curated.trip_receipts
+WHERE receipt_id = 'R001-02';</pre>
+  <p>Expect zero, not an error. This is row filtering. Now test both private columns separately:</p>
+  <pre>SELECT driver_bank_account_num FROM de_STUDENT_toll_curated.trip_receipts LIMIT 1;</pre>
+  <pre>SELECT driver_home_address FROM de_STUDENT_toll_curated.trip_receipts LIMIT 1;</pre>
+  <p>Both must fail. A blank value or zero rows is not a column denial. Finally try to run <code>SELECT 1</code> in the analyst workgroup while still support. It should be unavailable or denied. Switch back to the builder, not the analyst, after testing.</p>
+  <aside><strong>Stop on unexpected access.</strong> If support can read another plaza or any private field, do not export results. Check the active principal, filter expression, exact registered URI, reader policies, table-wide grants and inherited permissions with the trainer. If even the permitted lookup fails, check workgroup, results prefix, database DESCRIBE, GetDataAccess, filter SELECT and location role. A broken query engine proves nothing about privacy.</aside>
+  <label class="check"><input type="checkbox">Support sees four Hyderabad trips, finds R001-03, misses R001-02, cannot select either private field and cannot use the analyst workgroup.</label>
+  <h3>C · Builder / wg_STUDENT</h3>
+  <p>As the original student, verify the complete exception list across both destinations. The two sets are disjoint by construction. If a future Expired receipt fails the price check it still appears here.</p>
+  <pre>WITH all_passes AS (
+  SELECT receipt_id, plaza_id, tag_status, 'ACCEPTED' AS route
+  FROM de_STUDENT_toll_curated.trip_receipts
+  UNION ALL
+  SELECT receipt_id, plaza_id, tag_status, decision AS route
+  FROM de_STUDENT_toll_curated.payment_review
+)
+SELECT * FROM all_passes
+WHERE tag_status IN ('Expired','Invalid') ORDER BY receipt_id;</pre>
+  <p>Expect the same two IDs. For a new class run check the review list as well as the totals before claiming every disputed collection is explained.</p>
+</section>
+
+<section id="demo">
+  <div class="kicker">08 / Student hand-off · 10 min</div>
+  <h2>Demonstrate the system in five minutes</h2>
+  <ol>
+    <li><strong>Draw it.</strong> Start with the CSV and the scanner. Show where the queue absorbs a delay, where history survives a replay and where the reader restriction is enforced. Use the <a href="toll/architecture.svg" target="_blank" rel="noopener">architecture sheet</a> to check your drawing.</li>
+    <li><strong>Trace three IDs.</strong> R001-01 appears twice but pays once. R001-03 is accepted as a trip, not as revenue. R001-12 needs review. Explain why none of these belongs in the DLQ.</li>
+    <li><strong>Show evidence.</strong> Submit the workflow run ID, a counts-only reconciliation, two exception IDs, the two role counts and the two column-denial messages. Keep identities, account details and private values out of screenshots. No keys or raw exports.</li>
+    <li><strong>Defend a design choice.</strong> Why is the bookmark insufficient for duplicate payments? Why is an S3 prefix insufficient for support? What if tomorrow’s tariff changes? Propose a dated rate card and join by effective time before repricing any history.</li>
+  </ol>
+  <details><summary>Instructor extension · prove a second live run changes the numbers</summary>
+    <p>After evidence collection, get approval for another Glue run. Use the builder login, re-enable the mapping, invoke the producer with <code>{"run":2}</code> once, and wait for the queue to drain. Disable the mapping, run the workflow and wait for success. The job reads unregistered Bronze and writes S3 using its own scoped role; it does not query governed Silver. Existing partition paths are reused.</p>
+    <p>Two distinct runs: 24 unique, 20 Silver, four review, 14 paid, ₹1,960 collected. The same date and keys mean still nine Gold groups. Support should now see eight Hyderabad trips. Replaying run 2 must not increase revenue. See Day 03 optional streaming homework.</p>
+  </details>
+  <p><strong>Assessment · 20 points.</strong> Four for a correct two-source diagram and resource names; four for ingestion, retry and DLQ evidence; four for the join, replay and ₹0 difference; four for role-specific positive and negative tests; four for explanation, cost control and cleanup. A successful query exposing a forbidden field fails the privacy requirement regardless of total.</p>
+  <label class="check"><input type="checkbox">I can trace the receipt from SQS to the response a support agent gives the caller.</label>
+</section>
+
+<section id="cleanup">
+  <div class="kicker">09 / Stop first, delete after sign-off</div>
+  <h2>Leave the shared account ready for the next class</h2>
+  <p>Use the builder identity. Stop after the first step if the instructor wants to retain the project. Delete only the named resources you created, after grading. Never remove an account default, shared bucket, earlier lab role or boundary.</p>
+  <ol>
+    <li>Stop the stream driver. Wait for the producer to finish and for valid messages to drain. Disable the SQS trigger. Confirm no running workflow, job, crawler or Athena query. Record any outstanding DLQ test before disposal.</li>
+    <li>Delete the event source mapping, both toll Lambdas and the main queue, then its DLQ. Remove the two workflow triggers, workflow, toll job and raw crawler. Verify no schedule remains.</li>
+    <li>Lake Formation → Data permissions: revoke the two reader SELECT grants, then their database DESCRIBE grants. Delete the Hyderabad filter. Revoke any extra lab grants you made to the Glue role. Deregister only the Silver location you registered for this project, while its role still exists.</li>
+    <li>Delete this project’s five catalog tables, then its two empty databases. Remove only the two new Athena workgroups. These operations do not remove S3 objects. Ask the trainer for help if database deletion is denied.</li>
+    <li>Empty then delete only your lake bucket <code>STUDENT-keystone-toll-lake</code> (all prefixes from this project). Remove <code>query-results/STUDENT/toll/</code> under the Athena results bucket. Remove individual builder query results by saved query IDs if required. Never clear the parent results folder or the shared datasets bucket.</li>
+    <li>Remove the six project roles and their inline policies: producer, ingest, Glue, location, analyst and support. Delete the two project Lambda log groups and project-specific Glue logs or set seven-day retention. Leave shared crawler logs and the pre-existing course roles alone.</li>
+  </ol>
+  <label class="check"><input type="checkbox">No producer, schedule or job is running. I documented what was retained or removed.</label>
+</section>
+</main>
+<footer><a href="Week05_Day04_Toll_Reconciliation.html">← Day 04 · Reconciliation</a><a href="index.html">Week 05 index →</a></footer>
+</body>
+</html>

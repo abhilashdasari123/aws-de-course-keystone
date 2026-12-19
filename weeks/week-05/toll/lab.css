@@ -1,0 +1,83 @@
+:root {
+  color-scheme: dark;
+  --bg:#090c13; --panel:#111722; --line:#2b3648; --ink:#e9eff7;
+  --muted:#a7b6ca; --mint:#7de3c2; --gold:#ffda8d;
+  scroll-padding-top:5rem;
+}
+* {box-sizing:border-box}
+body {margin:0; background:var(--bg); color:var(--ink); font:17px/1.65 "Segoe UI",system-ui,sans-serif}
+main,nav,footer {width:min(1120px,92%);margin:auto}
+a {color:var(--mint); text-underline-offset:4px}
+a:hover {color:white}
+header {background:#0d121cf5;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:3}
+nav,footer,.links,form {display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+nav {min-height:60px;font-size:.9rem}
+nav a,footer a,.links a {text-decoration:none}
+nav a:first-child {font-weight:700;margin-right:auto}
+nav [aria-current] {color:white;border-bottom:2px solid var(--mint)}
+nav span {color:var(--gold);font-variant-numeric:tabular-nums}
+section {padding:2.4rem 0;border-bottom:1px solid var(--line)}
+section.lab-part {border-top:3px solid var(--mint);margin-top:.5rem}
+section.lab-part:first-of-type {border-top:none}
+section:first-child {background:radial-gradient(ellipse at 90% 0%,#13362f80,transparent 60%)}
+h1,h2,h3 {line-height:1.24;letter-spacing:-.025em;color:white;margin:.6rem 0 1rem}
+h1 {font-size:clamp(2.1rem,5vw,3.65rem);max-width:23ch}
+h2 {font-size:clamp(1.6rem,3.3vw,2.25rem)}
+h3 {font-size:1.25rem;margin-top:1.65rem}
+p,ol,ul {max-width:88ch;margin:.75rem 0 1rem}
+li {margin:.55rem 0;padding-left:.25rem}
+li::marker {color:var(--mint);font-weight:bold}
+ol,ul {padding-left:1.45rem}
+strong {color:white}
+small,figcaption,footer {color:var(--muted);font-size:.9rem}
+.kicker {color:var(--mint);font:bold .85rem/1.5 Consolas,monospace;letter-spacing:.1em;text-transform:uppercase}
+.lead {font-size:1.2rem;color:#cedae9;max-width:75ch}
+.links {gap:.5rem;margin:1.5rem 0}
+.links a,button,input {background:var(--panel);border:1px solid #42516b;border-radius:8px;padding:.5rem .8rem;font:inherit;font-size:.9rem}
+button {color:var(--mint);cursor:pointer}
+button:hover,.links a:hover {border-color:var(--mint)}
+input {max-width:100%;color:var(--gold)}
+form {font-size:.9rem;gap:.6rem}
+form label {display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:1rem;margin:1.5rem 0}
+article,details,aside,.check {background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:1.25rem;margin:1rem 0;min-width:0}
+article {margin:0}
+article h3 {margin-top:0}
+article p:last-child,aside p:last-child,details p:last-child {margin-bottom:0}
+aside {border-left:4px solid var(--gold);background:#241f19}
+summary {cursor:pointer;font-weight:600;color:#cbbdff}
+.check {display:flex;gap:.8rem;border-color:#266154;background:#0e241f;cursor:pointer}
+.check input {width:1.2rem;height:1.2rem;flex:none;accent-color:var(--mint);margin-top:.26rem}
+figure {margin:1rem 0}
+figure img {display:block;width:100%;height:auto;margin-bottom:.65rem}
+.data-tbl th,.data-tbl td{background:var(--panel)}
+.data-tbl th{color:var(--mint);font-size:.85rem}
+code,pre {font: .93em/1.55 Consolas,"Courier New",monospace;color:#d0e7ff}
+code {overflow-wrap:anywhere;background:#1a2534;border-radius:4px;padding:.08em .24em}
+pre {margin:.5rem 0 1rem;background:#05080f;border:1px solid var(--line);padding:1rem;border-radius:10px;overflow:auto;tab-size:4}
+.copy {display:block;margin:1rem 0 0 auto;padding:.22rem .65rem;font-size:.8rem}
+.paste-panel {margin:1.25rem 0;padding:1rem 1.1rem;border:1px dashed #3d5a80;border-radius:12px;background:#0c111a}
+.paste-panel .paste-label {margin:.35rem 0 .15rem;font-size:.82rem;font-weight:600;color:var(--mint)}
+.paste-panel p.hint {font-size:.88rem;color:var(--muted);margin:.5rem 0 .75rem}
+footer {justify-content:space-between;padding:2rem 0 4rem}
+@media(max-width:700px){
+  header {position:static}
+  nav {padding:.75rem 0;gap:.65rem}
+  nav a:first-child {width:100%}
+  section {padding:1.6rem 0}
+  body {font-size:16px}
+  article,aside,details,.check {padding:1rem}
+  figure {overflow:auto}
+  figure img {min-width:820px}
+}
+@media print {
+  :root {color-scheme:light}
+  * {color:#111!important;background:white!important;border-color:#bbb!important}
+  body {font-size:11pt}
+  main {width:100%}
+  header,form,button,.links,footer {display:none!important}
+  pre {white-space:pre-wrap;overflow-wrap:anywhere}
+  figure img {min-width:0}
+  h2,h3 {break-after:avoid}
+  article,figure,.check {break-inside:avoid}
+}

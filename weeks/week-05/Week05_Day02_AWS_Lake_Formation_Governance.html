@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="KeystoneEduTech Week 5 Day 2: AWS Lake Formation credential vending, column and row security, cross-account LF-Tags, and a 15-minute Athena lab.">
+<title>Day 2 — AWS Lake Formation: Fine-Grained Data Lake Governance &amp; Cross-Account Sharing | KeystoneEduTech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html { color-scheme: dark; scroll-padding-top: 7.5rem; }
+  @media (max-width: 720px) { html { scroll-padding-top: 12rem; } }
+  body { font-feature-settings: 'ss01' on; }
+  .glass { background: rgba(24, 27, 34, 0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .progress-ring { transition: stroke-dashoffset 0.4s ease; }
+  .code-block { position: relative; }
+  .code-copy {
+    position: absolute; top: 0.5rem; right: 0.5rem; z-index: 2;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  .code-copy.is-copied { color: #6ee7b7; border-color: rgb(16 185 129 / 0.6); }
+  .code-block pre, pre.plain-out {
+    white-space: pre;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    margin: 0;
+    color: #d4d4d8;
+    font-variant-ligatures: none;
+  }
+  .tok-key { color: #7dd3fc; }
+  .tok-str { color: #86efac; }
+  .tok-bool { color: #fcd34d; }
+  .tok-cmd { color: #67e8f9; font-weight: 600; }
+  .tok-flag { color: #c4b5fd; }
+  .tok-cmt { color: #71717a; font-style: italic; }
+  .var { color: #fde68a; background: rgba(251, 191, 36, 0.16); border-radius: 3px; padding: 0 0.12rem; }
+  .data-tbl { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+  .data-tbl th, .data-tbl td { border: 1px solid rgb(63 63 70); padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; }
+  .data-tbl th { background: rgb(39 39 42); color: rgb(212 212 216); font-weight: 600; }
+  .data-tbl td { font-size: 0.78rem; }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details.interview-accordion { border-radius: 0.75rem; border: 1px solid rgb(39 39 42); background: rgb(2 6 23); }
+  details.interview-accordion.tone-easy { border-color: rgb(16 185 129 / 0.45); }
+  details.interview-accordion.tone-medium { border-color: rgb(245 158 11 / 0.45); }
+  details.interview-accordion.tone-hard { border-color: rgb(244 63 94 / 0.45); }
+  details.interview-accordion > summary {
+    padding: 1rem 1.25rem; font-size: 0.875rem; font-weight: 500; color: rgb(228 228 231);
+    display: flex; align-items: flex-start; gap: 0.75rem;
+  }
+  details.interview-accordion > summary:hover { background: rgb(24 24 27 / 0.6); }
+  details.interview-accordion[open] > summary { border-bottom: 1px solid rgb(39 39 42); }
+  details.interview-accordion .accordion-body { padding: 1rem 1.25rem 1.25rem; font-size: 0.75rem; color: rgb(161 161 170); }
+  .badge-easy { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(6 78 59 / 0.5); color: rgb(52 211 153); border: 1px solid rgb(16 185 129 / 0.4); flex-shrink: 0; }
+  .badge-medium { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(69 26 3 / 0.5); color: rgb(251 191 36); border: 1px solid rgb(245 158 11 / 0.4); flex-shrink: 0; }
+  .badge-hard { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; background: rgb(76 5 25 / 0.45); color: rgb(251 113 133); border: 1px solid rgb(244 63 94 / 0.4); flex-shrink: 0; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid rgb(52 211 153); outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-950 text-zinc-100 antialiased min-h-screen">
+
+<header class="sticky top-0 z-50 border-b border-zinc-800 glass">
+  <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Primary">
+    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <a href="index.html" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-sm font-semibold shrink-0 transition-colors" title="Return to Week 5 day list">
+          Week 5 index
+        </a>
+        <a href="#top" class="flex items-center gap-2 font-semibold text-white tracking-tight">
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-xs">2</span>
+          KeystoneEduTech
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 text-xs text-zinc-500" aria-label="Lesson progress">
+          <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#27272a" stroke-width="3"/>
+            <circle id="progress-ring" class="progress-ring" cx="18" cy="18" r="15" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="94.2"/>
+          </svg>
+          <span><span id="progress-pct" class="text-emerald-300 font-mono font-medium">0</span>% explored</span>
+        </div>
+        <a href="../aws-de-course-keystone/index.html" class="text-xs text-zinc-500 hover:text-emerald-300 underline-offset-2 hover:underline">Course index</a>
+      </div>
+    </div>
+    <div class="flex gap-1 overflow-x-auto pb-3 text-sm">
+      <a href="Week05_Day01_Access_Troubleshooting_and_Icons.html" class="px-2.5 py-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 whitespace-nowrap">Prev: Access and icons</a>
+      <a href="#architecture" class="px-2.5 py-1.5 rounded-md text-teal-300/90 hover:text-white hover:bg-teal-500/10 whitespace-nowrap">Architecture</a>
+      <a href="#fgac" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Column &amp; Row Security</a>
+      <a href="#comparison" class="px-2.5 py-1.5 rounded-md text-amber-300/90 hover:text-white hover:bg-amber-500/10 whitespace-nowrap">LF vs S3 Policies</a>
+      <a href="#register-cross-account" class="px-2.5 py-1.5 rounded-md text-violet-300/90 hover:text-white hover:bg-violet-500/10 whitespace-nowrap">S3 &amp; Cross-Account</a>
+      <a href="#integrations" class="px-2.5 py-1.5 rounded-md text-sky-300/90 hover:text-white hover:bg-sky-500/10 whitespace-nowrap">Engine Integration</a>
+      <a href="#labs" class="px-2.5 py-1.5 rounded-md text-emerald-300/90 hover:text-white hover:bg-emerald-500/10 whitespace-nowrap">Hands-On Lab</a>
+      <a href="#interview" class="px-2.5 py-1.5 rounded-md text-rose-300/90 hover:text-white hover:bg-rose-500/10 whitespace-nowrap">Interview Prep</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="relative border-b border-zinc-800 overflow-hidden">
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,212,191,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(167,139,250,0.10),transparent_50%)]"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative">
+      <p class="text-emerald-300 text-sm font-medium tracking-wide uppercase mb-3">Data Governance &amp; Security · Week 5 · Day 2 (25m Lecture + 15m Hands-On)</p>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl">
+        AWS Lake Formation: Fine-Grained Data Lake Governance &amp; Cross-Account Sharing
+      </h1>
+      <p class="text-xs text-zinc-500 mt-2">Week 5 · Day 2 · 45 minutes · shared training account · region <span class="font-mono text-zinc-400">ap-south-1</span> · builds on <a href="Week05_Day01_Access_Troubleshooting_and_Icons.html" class="text-emerald-400 hover:text-emerald-300">Day 1</a> and <a href="../Week_04/Day_06_Glue_Workflows_Triggers_and_Cost.html" class="text-emerald-400 hover:text-emerald-300">Glue Day 3</a></p>
+      <p class="mt-4 text-lg text-zinc-400 max-w-3xl leading-relaxed">
+        An S3 prefix grant is one switch for every object underneath it. It cannot say “this principal may read <span class="font-mono text-zinc-200">customers</span>, these columns, and only the rows where <span class="font-mono text-zinc-200">region = 'APAC'</span>.” AWS Lake Formation stores that permission on the Glue Data Catalog and enforces it for Amazon Athena, AWS Glue, and Amazon Redshift Spectrum. The engine asks Lake Formation, Lake Formation checks the grant, and STS returns a short-lived credential the analyst never sees.
+      </p>
+
+      <div class="mt-8 flex flex-wrap gap-2 text-xs">
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">25m governance</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">15m lab</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">5m interview</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">db <span class="var">&lt;userid&gt;</span>-keystone-db</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">table customers</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">role <span class="var">&lt;userid&gt;</span>-lf-data-role</span>
+        <span class="rounded-full border border-zinc-700 bg-zinc-900/70 px-3 py-1 font-mono text-zinc-300">filter <span class="var">&lt;userid&gt;</span>-apac-only-filter</span>
+      </div>
+
+      <div class="mt-10 grid gap-4 md:grid-cols-3">
+        <article class="rounded-2xl border border-teal-500/35 bg-teal-950/15 p-5">
+          <p class="text-xs uppercase tracking-wide text-teal-300/90">Credential vending</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">Athena, Glue, and Spectrum receive a temporary STS token from <span class="font-mono text-xs"><span class="var">&lt;userid&gt;</span>-lf-data-role</span> after the catalog check. The analyst’s IAM policy has no <span class="font-mono text-xs">s3:GetObject</span> on the data.</p>
+        </article>
+        <article class="rounded-2xl border border-emerald-500/35 bg-emerald-950/15 p-5">
+          <p class="text-xs uppercase tracking-wide text-emerald-300/90">Cell filter</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed"><span class="font-mono text-xs"><span class="var">&lt;userid&gt;</span>-apac-only-filter</span> keeps <span class="font-mono text-xs">region = 'APAC'</span> and drops <span class="font-mono text-xs">email</span>. One grant carries both rules.</p>
+        </article>
+        <article class="rounded-2xl border border-violet-500/35 bg-violet-950/15 p-5">
+          <p class="text-xs uppercase tracking-wide text-violet-300/90">Tags, then accounts</p>
+          <p class="text-sm text-zinc-300 mt-2 leading-relaxed">Named grants are one row per table per account. LF-Tags such as <span class="font-mono text-xs">domain=retail</span> cover the next table without a new grant.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="architecture" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-teal-300/90">1 · Architecture · ~6 min</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">The catalog decides. STS reads the bytes.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Glue Day 3 left <span class="font-mono text-zinc-200">sales</span> in <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-keystone-db</span> and Parquet under your curated prefix. Those objects are still S3. The new control plane is Lake Formation, sitting on the same Glue Data Catalog. Three pieces have to be in place before a filtered query can succeed.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-teal-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/lf_w05d02_architecture_credential_vending.png" alt="AWS Lake Formation Architecture: Central Governance and Credential Vending" class="w-full h-auto block" width="1024" height="576" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">
+          Athena, Glue ETL, and Redshift Spectrum submit the query with no direct S3 permission. Lake Formation checks <span class="font-mono"><span class="var">&lt;userid&gt;</span>-keystone-db</span>, the column and row rules, and the data cells filter, assumes <span class="font-mono"><span class="var">&lt;userid&gt;</span>-lf-data-role</span>, and returns a temporary token. That token reads <span class="font-mono">s3://aws-de-keystone-datasets/workspace/&lt;userid&gt;/curated/</span>. The engine returns only the authorized cells.
+        </figcaption>
+      </figure>
+
+      <div class="mt-8 grid gap-4 lg:grid-cols-3">
+        <article class="rounded-xl border border-teal-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">1. Data Catalog governance</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">Permissions live on databases, tables, columns, and data cells filters in the catalog. <span class="font-mono text-zinc-200">customers</span> is a table name. The grant names that table. A prefix policy cannot name it.</p>
+        </article>
+        <article class="rounded-xl border border-emerald-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">2. Storage registration</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed"><span class="font-mono text-zinc-200">RegisterResource</span> attaches <span class="font-mono text-zinc-200">s3://aws-de-keystone-datasets/workspace/<span class="var">&lt;userid&gt;</span>/curated/</span> to <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-lf-data-role</span>. Lake Formation will assume that role when an integrated engine is allowed to read.</p>
+        </article>
+        <article class="rounded-xl border border-amber-500/30 bg-zinc-950/60 p-5">
+          <h3 class="font-semibold text-white">3. STS credential vending</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">The engine calls <span class="font-mono text-zinc-200">GetDataAccess</span>. On allow, Lake Formation calls STS and hands the engine a short-lived credential from the location role. The analyst’s session never receives it, so the analyst policy has no <span class="font-mono text-zinc-200">s3:GetObject</span> on this prefix.</p>
+        </article>
+      </div>
+
+      <div class="mt-8 rounded-xl border border-amber-500/35 bg-amber-950/20 p-5">
+        <h3 class="font-semibold text-amber-100">IAMAllowedPrincipals is the backward-compatible grant</h3>
+        <p class="text-sm text-zinc-300 mt-2 leading-relaxed">
+          New databases and tables still receive <span class="font-mono text-zinc-100">ALL</span> for the group <span class="font-mono text-zinc-100">IAMAllowedPrincipals</span> while <span class="font-semibold text-zinc-100">Use only IAM access control</span> is checked. The console labels that grant Super. It tells Lake Formation to accept whatever IAM and S3 already allow, which skips column and row grants. Clear the checkbox on <span class="font-mono text-zinc-100"><span class="var">&lt;userid&gt;</span>-keystone-db</span> so new tables in that database stop inheriting it, then revoke the grant already sitting on each table you intend to govern. The account-level pair of checkboxes under Lake Formation → Administration → Data catalog settings is a data lake admin control. In this training account you govern your own database and tables. You do not change the account default.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="fgac" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-300/90">2 · Column, row, and cell security · ~6 min</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Include a column list, or a PartiQL predicate, or both.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Fine-grained access control on <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-keystone-db.customers</span> is three shapes of the same grant. Column security names columns. Row security is a PartiQL expression on the table. Cell security is both, stored as one data cells filter. The filter belongs to that table. You grant <span class="font-mono text-zinc-200">SELECT</span> on the filter, and the engine applies it. Excluded columns are absent from the result. They are not returned as blanks.
+      </p>
+
+      <figure class="mt-8 rounded-2xl border border-emerald-500/25 overflow-hidden bg-zinc-900/50">
+        <img src="assets/lf_w05d02_fgac_and_cross_account.png" alt="Lake Formation Fine-Grained Security and Cross-Account Sharing" class="w-full h-auto block" width="1024" height="576" loading="lazy" decoding="async">
+        <figcaption class="px-4 py-3 text-[11px] text-zinc-500 border-t border-zinc-800 leading-relaxed">
+          Left: <span class="font-mono">customer_id</span>, <span class="font-mono">name</span>, <span class="font-mono">region</span>, and <span class="font-mono">lifetime_value</span> stay visible. <span class="font-mono">email</span> and <span class="font-mono">phone_number</span> are excluded. The row predicate <span class="font-mono">region = 'APAC'</span> drops EMEA and AMER. Right: the producer tags the table, AWS RAM shares the catalog metadata, and the consumer’s resource link is what Athena and Spectrum query. S3 is not copied.
+        </figcaption>
+      </figure>
+
+      <h3 class="text-xl font-semibold text-white mt-10">Column-level: grant SELECT on an include list</h3>
+      <p class="text-zinc-400 mt-2 max-w-3xl text-sm leading-relaxed">
+        This grant allows <span class="font-mono text-zinc-200">customer_id</span>, <span class="font-mono text-zinc-200">name</span>, <span class="font-mono text-zinc-200">region</span>, and <span class="font-mono text-zinc-200">lifetime_value</span>. <span class="font-mono text-zinc-200">email</span> and <span class="font-mono text-zinc-200">phone_number</span> are simply not on the list. A <span class="font-mono text-zinc-200">SELECT *</span> from a principal who holds only this grant returns the four columns. Replace the role ARN with your login user ARN when you are the analyst under test.
+      </p>
+      <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-columns">Copy</button>
+        <pre id="cli-columns"></pre>
+      </div>
+
+      <h3 class="text-xl font-semibold text-white mt-10">Row-level: a PartiQL predicate, every column</h3>
+      <p class="text-zinc-400 mt-2 max-w-3xl text-sm leading-relaxed">
+        A data cells filter with <span class="font-mono text-zinc-200">region = 'APAC'</span> and the full column list returns every column, and only APAC rows. The expression is the body of a <span class="font-mono text-zinc-200">WHERE</span> clause in PartiQL. String literals use single quotes. The column name has to match the catalog, including case. There is no second copy of the table.
+      </p>
+
+      <h3 class="text-xl font-semibold text-white mt-10">Cell-level: one filter, both rules</h3>
+      <p class="text-zinc-400 mt-2 max-w-3xl text-sm leading-relaxed">
+        <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-apac-only-filter</span> is the lab filter. <span class="font-mono text-zinc-200">ColumnWildcard.ExcludedColumnNames</span> drops <span class="font-mono text-zinc-200">email</span>. <span class="font-mono text-zinc-200">RowFilter.FilterExpression</span> keeps <span class="font-mono text-zinc-200">region = 'APAC'</span>. You cannot set <span class="font-mono text-zinc-200">ColumnNames</span> and <span class="font-mono text-zinc-200">ColumnWildcard</span> on the same filter. Grant <span class="font-mono text-zinc-200">SELECT</span> on the filter. A second grant of table-level <span class="font-mono text-zinc-200">SELECT</span> or <span class="font-mono text-zinc-200">ALL</span> is wider, and the wider grant is what Athena will use.
+      </p>
+      <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="json-filter">Copy</button>
+        <pre id="json-filter"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="comparison" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-amber-300/90">3 · Lake Formation and S3 policies · ~4 min</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Keep the bucket policy small. Put the table rules in the catalog.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        S3 still owns the bucket: Block Public Access, TLS, encryption, and the workspace prefix boundary from Week 3. Lake Formation owns the SQL-shaped permission. The two meet at registration. After <span class="font-mono text-zinc-200">RegisterResource</span>, integrated engines read through the vended role.
+      </p>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">S3 bucket and IAM policies beside Lake Formation grants. Use both. They answer different questions.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Question</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">S3 bucket / IAM policies</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Lake Formation permissions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Granularity</th>
+              <td>Bucket, prefix, object, and a few condition keys. Every object under <span class="font-mono">workspace/&lt;userid&gt;/curated/</span> is the same decision.</td>
+              <td>Database, table, column, row, and cell. <span class="font-mono"><span class="var">&lt;userid&gt;</span>-keystone-db.customers</span> can hide <span class="font-mono">email</span> and drop non-APAC rows.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Policy scale</th>
+              <td>One bucket policy, 20 KB maximum. A few hundred cross-account principals with prefix conditions fill it. The managed-policy document limit is separate and smaller.</td>
+              <td>Thousands of catalog grants. LF-Tags collapse “this account may read every non-PII Gold table” into one tag expression.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Cross-account sharing</th>
+              <td>A bucket policy can name another account. That account then reads objects, or you replicate them. The other account’s Athena still needs a local table definition if you copied the files.</td>
+              <td>AWS RAM shares the catalog metadata. The consumer creates a resource link. Query engines read the producer prefix with vended credentials. The bytes stay put.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Auditability</th>
+              <td>CloudTrail data events for <span class="font-mono">GetObject</span> name the key. They do not name the column or the row predicate, and data events are billed per request.</td>
+              <td>CloudTrail records <span class="font-mono">GrantPermissions</span>, <span class="font-mono">RevokePermissions</span>, and <span class="font-mono">GetDataAccess</span>. <span class="font-mono">GetDataAccess</span> names the catalog resource. Athena query history shows the SQL that principal ran.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">When to use which</th>
+              <td>Protect the bucket. Block public access, require TLS, and fence clients that download objects without opening the catalog.</td>
+              <td>Athena, Glue ETL, and Redshift Spectrum, wherever the rule names a table, a column, or a row, and wherever another account should query without a copy.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="register-cross-account" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-violet-300/90">4 · Register the prefix, then share the catalog · ~5 min</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Full mode governs everyone. Hybrid mode opts people in. Tags travel further than table names.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Registration is the moment the prefix joins Lake Formation. The CLI is <span class="font-mono text-zinc-200">register-resource</span>. The API is <span class="font-mono text-zinc-200">RegisterResource</span>. The role you pass is the role STS will vend, which is <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-lf-data-role</span>.
+      </p>
+
+      <div class="code-block mt-6 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-register">Copy</button>
+        <pre id="cli-register"></pre>
+      </div>
+      <p class="mt-3 text-xs text-zinc-500 max-w-3xl leading-relaxed">
+        <span class="font-mono">--no-hybrid-access-enabled</span> is full Lake Formation mode. Integrated engines need a catalog grant, and they read with the vended role. <span class="font-mono">--hybrid-access-enabled</span> leaves existing IAM callers alone until you opt that principal in on the database or table. Hybrid is the migration path when Glue jobs still depend on their own <span class="font-mono">s3:GetObject</span>. Today’s lab registers the curated prefix in full mode and revokes <span class="font-mono">IAMAllowedPrincipals</span> on <span class="font-mono">customers</span> only, so <span class="font-mono">sales</span> keeps the grant Glue Day 3 already uses.
+      </p>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">Cross-account sharing. Named resources fit a couple of tables. LF-TBAC fits a lake that keeps growing.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col"></th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Named resource</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">LF-Tag based access (LF-TBAC)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Fits</th>
+              <td>One or two tables, shared with one or two accounts.</td>
+              <td>Hundreds of tables and many consumer accounts. The hard-question scale is 25 accounts and 400 tables.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">What you grant</th>
+              <td><span class="font-mono">SELECT</span> on a named table, or on one data cells filter, to the consumer account id.</td>
+              <td><span class="font-mono">SELECT</span> on a tag expression. Example: <span class="font-mono">domain=retail</span> and <span class="font-mono">sensitivity=non-pii</span>. The same mechanism covers <span class="font-mono">tier=gold</span> and <span class="font-mono">pii=false</span>.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">A new table</th>
+              <td>A new named grant per consumer account. 25 accounts means 25 new grants.</td>
+              <td>Attach the same tags. With inheritance from the database, a new table picks the tags up and the existing grant already covers it.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">How it is shared</th>
+              <td>Lake Formation registers an AWS RAM share for that catalog resource. The consumer accepts it unless the organization auto-accepts.</td>
+              <td>RAM shares the LF-Tag definitions so the consumer account can see the keys, and the tag-expression grant carries the data permission.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Consumer catalog</th>
+              <td colspan="2">The consumer creates a resource link in their own Glue database. The link stores the producer account, database, and table. It stores no bytes. Athena and Spectrum query the link. Lake Formation still enforces the producer’s grant and vends credentials to the producer prefix.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="mt-6 text-sm text-amber-200/90 rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 leading-relaxed">
+        In this training account, an LF-Tag key you create has to start with your user id, for example <span class="font-mono"><span class="var">&lt;userid&gt;</span>-domain</span>. <span class="font-mono">ram:CreateResourceShare</span> is not granted, so the cross-account share stays on the whiteboard. The lab in section 6 stays inside your account, on <span class="font-mono"><span class="var">&lt;userid&gt;</span>-keystone-db.customers</span>.
+      </p>
+    </div>
+  </section>
+
+  <section id="integrations" class="scroll-mt-4 border-b border-zinc-800 bg-zinc-900/20" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-sky-300/90">5 · Athena, Glue, and Redshift Spectrum · ~4 min</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">One grant. Three engines. The same cells come back.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        Lake Formation does not keep a private permission table inside each engine. Athena, Glue ETL, and Redshift Spectrum all ask the catalog. A <span class="font-mono text-zinc-200">SELECT</span> grant on <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-apac-only-filter</span> means the same column list and the same APAC predicate in each of them. Nothing is copied into a second store.
+      </p>
+
+      <div class="mt-8 overflow-x-auto rounded-xl border border-zinc-700">
+        <table class="data-tbl">
+          <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">The catalog grant is the permission. The engine is only where the SQL runs.</caption>
+          <thead>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="col"></th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Amazon Athena</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">AWS Glue ETL</th>
+              <th class="bg-zinc-800 border-zinc-700" scope="col">Amazon Redshift Spectrum</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Identity</th>
+              <td>The IAM user or role that starts the query, in workgroup <span class="font-mono">wg_&lt;userid&gt;</span>.</td>
+              <td>The job runtime role <span class="font-mono"><span class="var">&lt;userid&gt;</span>-glue-service-role</span>.</td>
+              <td>The IAM role on the external schema. The cluster does not invent a second user list.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Grant</th>
+              <td><span class="font-mono">SELECT</span> on the table, on an include-column list, or on <span class="font-mono"><span class="var">&lt;userid&gt;</span>-apac-only-filter</span>. <span class="font-mono">SELECT *</span> returns only those cells.</td>
+              <td><span class="font-mono">SELECT</span>, <span class="font-mono">INSERT</span>, and <span class="font-mono">ALTER</span> on the catalog table. Spark and DynamicFrames then read and write the registered location through vended credentials.</td>
+              <td>The same table, column, and filter grants. An external schema mapped to <span class="font-mono"><span class="var">&lt;userid&gt;</span>-keystone-db</span> follows them.</td>
+            </tr>
+            <tr>
+              <th class="bg-zinc-800 border-zinc-700" scope="row">Where the bytes stay</th>
+              <td>S3, under <span class="font-mono">workspace/&lt;userid&gt;/curated/</span>. Results land in your Athena results prefix, already filtered.</td>
+              <td>S3. The job writes Parquet back to the curated prefix. It does not pull a private copy into the catalog.</td>
+              <td>S3. Spectrum does not load the table into Redshift local storage. The external schema is a pointer.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="mt-6 text-sm text-zinc-400 max-w-3xl leading-relaxed">
+        The Spectrum pointer, when you have a cluster, is an external schema. The lab does not create one. The statement is here so the mapping is concrete: the schema name is yours, the database is <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-keystone-db</span>, and the role is the one Redshift is allowed to pass.
+      </p>
+      <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+        <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="sql-spectrum">Copy</button>
+        <pre id="sql-spectrum"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="labs" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-emerald-300/90">6 · Hands-on lab · 15 minutes</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Register the prefix, hide email, and read only APAC.</h2>
+      <p class="text-zinc-400 mt-3 max-w-3xl text-sm leading-relaxed">
+        You need <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-keystone-db</span> from the Glue days. Replace every gold <span class="var font-mono">&lt;userid&gt;</span> before you paste. Open CloudShell in <span class="font-mono">ap-south-1</span>. Each block is safe to run a second time: an existing role, table, or location is left in place.
+      </p>
+      <p class="mt-3 text-sm text-amber-200/90 rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 leading-relaxed">
+        If <span class="font-mono">create-role</span> or <span class="font-mono">register-resource</span> returns AccessDenied, stop and ask the trainer. The usual causes are the permissions boundary ARN, or <span class="font-mono">iam:PassRole</span> to <span class="font-mono">lakeformation.amazonaws.com</span>. Building that permission is an IAM exercise. Read the boundary you already have with <span class="font-mono">aws iam get-user --query "User.PermissionsBoundary.PermissionsBoundaryArn" --output text</span>.
+      </p>
+
+      <div class="mt-8 space-y-8">
+        <article id="enforcement-order" class="rounded-2xl border border-emerald-500/30 bg-zinc-950/40 p-5 lg:p-6">
+          <h3 class="text-lg font-semibold text-white">Order of enforcement</h3>
+          <p class="text-sm text-zinc-400 mt-2 max-w-3xl leading-relaxed">A column or row grant is enforced only after the steps below it are already done. Do them in this order. Step 1 and Step 2 are the same sequence as commands.</p>
+          <ol class="mt-4 space-y-3 text-sm text-zinc-300 list-decimal pl-5 max-w-3xl">
+            <li><span class="text-zinc-100">The querying principal is not a data lake admin.</span> A data lake admin skips catalog grants. <span class="font-mono text-zinc-100"><span class="var">&lt;userid&gt;</span>-apac-only-filter</span> never hides <span class="font-mono text-zinc-100">email</span> for that login. Lake Formation → Administrative roles and tasks is where that list lives. You do not change it in this lab.</li>
+            <li><span class="text-zinc-100">Create <span class="font-mono"><span class="var">&lt;userid&gt;</span>-lf-data-role</span>.</span> The trust policy allows <span class="font-mono">lakeformation.amazonaws.com</span>. The role policy can list and read <span class="font-mono">workspace/<span class="var">&lt;userid&gt;</span>/curated/</span>. <span class="font-mono">RegisterResource</span> needs this role, so the role comes first.</li>
+            <li><span class="text-zinc-100">Write the CSV and create <span class="font-mono">customers</span>.</span> The file lands at <span class="font-mono">s3://aws-de-keystone-datasets/workspace/<span class="var">&lt;userid&gt;</span>/curated/customers/</span>. The table is <span class="font-mono"><span class="var">&lt;userid&gt;</span>-keystone-db.customers</span>. The filter and the grant both name that table, so the table comes before either of them.</li>
+            <li><span class="text-zinc-100">Register the curated prefix in full mode.</span> <span class="font-mono">register-resource</span> attaches <span class="font-mono">s3://aws-de-keystone-datasets/workspace/<span class="var">&lt;userid&gt;</span>/curated/</span> to <span class="font-mono"><span class="var">&lt;userid&gt;</span>-lf-data-role</span> with <span class="font-mono">--no-hybrid-access-enabled</span>. Until this succeeds, Athena still uses the caller’s own S3 permission. After it, an integrated engine reads with a token from this role.</li>
+            <li><span class="text-zinc-100">Remove the wider allow on <span class="font-mono">customers</span>.</span> Clear <span class="font-semibold text-zinc-100">Use only IAM access control for new tables in this database</span> on <span class="font-mono"><span class="var">&lt;userid&gt;</span>-keystone-db</span>. Then revoke <span class="font-mono">ALL</span> from <span class="font-mono">IAM_ALLOWED_PRINCIPALS</span> on <span class="font-mono">customers</span>. The console calls that grant Super. While it remains, Lake Formation accepts whatever IAM already allows and skips the column and row rule. Leave the grant on <span class="font-mono">sales</span>.</li>
+            <li><span class="text-zinc-100">Create the filter.</span> <span class="font-mono"><span class="var">&lt;userid&gt;</span>-apac-only-filter</span> keeps <span class="font-mono">region = 'APAC'</span> and excludes <span class="font-mono">email</span>. It belongs to <span class="font-mono">customers</span>, so registration and the Super revoke come first.</li>
+            <li><span class="text-zinc-100">Grant the narrow permission.</span> <span class="font-mono">DESCRIBE</span> on the database, and <span class="font-mono">SELECT</span> on the filter, to the analyst principal. Stop there. A table-level <span class="font-mono">SELECT</span> or <span class="font-mono">ALL</span> for that same principal is wider, and Athena uses the wider grant.</li>
+            <li><span class="text-zinc-100">Query.</span> In workgroup <span class="font-mono">wg_<span class="var">&lt;userid&gt;</span></span>, <span class="font-mono">SELECT *</span> calls <span class="font-mono">GetDataAccess</span>. Lake Formation checks the filter grant, assumes <span class="font-mono"><span class="var">&lt;userid&gt;</span>-lf-data-role</span>, and returns a short-lived token. That token reads the object. The result is the two APAC rows, without <span class="font-mono">email</span>.</li>
+          </ol>
+        </article>
+
+        <article class="rounded-2xl border border-zinc-800 bg-zinc-950/40 p-5 lg:p-6">
+          <h3 class="text-lg font-semibold text-white"><span class="font-mono text-emerald-300 text-sm mr-2">Step 1 · ~6 min</span> Register the location and take IAMAllowedPrincipals off customers</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">
+            This creates <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-lf-data-role</span>, writes four sample rows to <span class="font-mono text-zinc-200">s3://aws-de-keystone-datasets/workspace/<span class="var">&lt;userid&gt;</span>/curated/customers/</span>, creates <span class="font-mono text-zinc-200">customers</span> if it is missing, and registers the curated prefix in full mode. Then it revokes <span class="font-mono text-zinc-200">ALL</span> from <span class="font-mono text-zinc-200">IAM_ALLOWED_PRINCIPALS</span> on that table. The console name of the same grant is Super.
+          </p>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">
+            In the console, before you revoke: Lake Formation → Databases → <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-keystone-db</span> → Edit → clear <span class="font-semibold text-zinc-200">Use only IAM access control for new tables in this database</span> → Save. That stops the next table from receiving the grant. Leave the grant on <span class="font-mono text-zinc-200">sales</span>. That table still sits under <span class="font-mono text-zinc-200">curated/sales/</span>, and Glue Day 3 still uses it.
+          </p>
+          <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-step1">Copy</button>
+            <pre id="cli-step1"></pre>
+          </div>
+        </article>
+
+        <article class="rounded-2xl border border-zinc-800 bg-zinc-950/40 p-5 lg:p-6">
+          <h3 class="text-lg font-semibold text-white"><span class="font-mono text-emerald-300 text-sm mr-2">Step 2 · ~5 min</span> Create the data cells filter and grant it</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">
+            <span class="font-mono text-zinc-200"><span class="var">&lt;userid&gt;</span>-apac-only-filter</span> keeps <span class="font-mono text-zinc-200">region = 'APAC'</span> and excludes <span class="font-mono text-zinc-200">email</span>. The grant is <span class="font-mono text-zinc-200">SELECT</span> on that filter, plus <span class="font-mono text-zinc-200">DESCRIBE</span> on the database so Athena can open it. <span class="font-mono text-zinc-200">ANALYST_ARN</span> defaults to the identity CloudShell is using, so Step 3 is the same login. For a separate test role, set it to <span class="font-mono text-zinc-200">arn:aws:iam::${ACCOUNT_ID}:role/<span class="var">&lt;userid&gt;</span>-analyst</span> and run Step 3 as that role. Do not also grant table-level <span class="font-mono text-zinc-200">SELECT</span>. If create says the filter already exists, leave it and run the two grants.
+          </p>
+          <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="cli-step2">Copy</button>
+            <pre id="cli-step2"></pre>
+          </div>
+        </article>
+
+        <article class="rounded-2xl border border-zinc-800 bg-zinc-950/40 p-5 lg:p-6">
+          <h3 class="text-lg font-semibold text-white"><span class="font-mono text-emerald-300 text-sm mr-2">Step 3 · ~4 min</span> Read the filter in Athena</h3>
+          <p class="text-sm text-zinc-400 mt-2 leading-relaxed">
+            Open Athena in <span class="font-mono">ap-south-1</span>, workgroup <span class="font-mono text-zinc-200">wg_<span class="var">&lt;userid&gt;</span></span>, as the same principal you put in <span class="font-mono text-zinc-200">ANALYST_ARN</span>. Run:
+          </p>
+          <div class="code-block mt-4 rounded-xl border border-zinc-800 bg-black/50 p-4 pr-20">
+            <button type="button" class="code-copy px-2 py-1 rounded-md border border-zinc-600 text-[10px] text-zinc-400 hover:text-white" data-copy-from="sql-athena">Copy</button>
+            <pre id="sql-athena"></pre>
+          </div>
+          <div class="mt-4 overflow-x-auto rounded-xl border border-zinc-700">
+            <table class="data-tbl">
+              <caption class="px-4 py-3 text-left text-xs text-zinc-500 border-b border-zinc-700 bg-zinc-900/60">What a principal who holds only <span class="font-mono">&lt;userid&gt;-apac-only-filter</span> should see. Two rows. No email column. No AMER or EMEA.</caption>
+              <thead>
+                <tr>
+                  <th class="bg-zinc-800 border-zinc-700" scope="col">customer_id</th>
+                  <th class="bg-zinc-800 border-zinc-700" scope="col">name</th>
+                  <th class="bg-zinc-800 border-zinc-700" scope="col">region</th>
+                  <th class="bg-zinc-800 border-zinc-700" scope="col">lifetime_value</th>
+                  <th class="bg-zinc-800 border-zinc-700" scope="col">phone_number</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="font-mono">C-1001</td>
+                  <td>Asha Rao</td>
+                  <td class="font-mono">APAC</td>
+                  <td class="font-mono">1200.0</td>
+                  <td class="font-mono">+91-9000000001</td>
+                </tr>
+                <tr>
+                  <td class="font-mono">C-1003</td>
+                  <td>Mei Chen</td>
+                  <td class="font-mono">APAC</td>
+                  <td class="font-mono">2100.0</td>
+                  <td class="font-mono">+65-80000002</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="mt-4 text-sm text-zinc-400 leading-relaxed">
+            Diego Alvarez (AMER) and Lars Nielsen (EMEA) stay in the file. They are not in this result. <span class="font-mono text-zinc-200">email</span> stays in the file. It is not a column in this result. If you still see four rows or an email column, run the list command from Step 2. Revoke <span class="font-mono text-zinc-200">ALL</span> or table-level <span class="font-mono text-zinc-200">SELECT</span> for that principal on <span class="font-mono text-zinc-200">customers</span>, and confirm <span class="font-mono text-zinc-200">IAM_ALLOWED_PRINCIPALS</span> is gone. A principal who still holds Super sees every column and every region. That is the wider grant winning, and the filter is still in place.
+          </p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="interview" class="scroll-mt-4 border-b border-zinc-800" data-module>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
+      <span class="text-xs font-mono text-rose-300/90">7 · Interview prep · 5 minutes</span>
+      <h2 class="text-2xl lg:text-3xl font-bold text-white mt-1">Three questions. Answer the trap before you add extra detail.</h2>
+      <div class="mt-8 space-y-4">
+        <details class="interview-accordion tone-easy">
+          <summary>
+            <span class="badge-easy">EASY</span>
+            <span>When a Data Analyst queries a Lake Formation-governed table in Amazon Athena, do they need s3:GetObject permissions on the underlying S3 bucket in their IAM policy?</span>
+          </summary>
+          <div class="accordion-body space-y-3">
+            <p class="leading-relaxed">No. The analyst needs Athena query permissions, Glue catalog reads on <code class="font-mono text-zinc-200">&lt;userid&gt;-keystone-db</code>, and <code class="font-mono text-zinc-200">lakeformation:GetDataAccess</code>. After the table, column, and data cells filter checks pass, Lake Formation assumes <code class="font-mono text-zinc-200">&lt;userid&gt;-lf-data-role</code> and returns a short-lived STS credential to Athena. Athena reads <code class="font-mono text-zinc-200">s3://aws-de-keystone-datasets/workspace/&lt;userid&gt;/curated/</code> with that credential. The analyst’s IAM policy does not receive it.</p>
+            <p class="rounded-lg border border-emerald-900/40 bg-emerald-950/20 p-3"><strong class="text-emerald-300">Interviewer trap:</strong> Answering yes, because the bytes live in S3. That answer describes the world before credential vending. The analyst passes the catalog check. The location role reads the object.</p>
+          </div>
+        </details>
+
+        <details class="interview-accordion tone-medium">
+          <summary>
+            <span class="badge-medium">MEDIUM</span>
+            <span>You configured Lake Formation column-level permissions to hide the salary column on &lt;userid&gt;-keystone-db.employees, yet a user without Lake Formation grants can still read salary in Athena. What default setting caused this?</span>
+          </summary>
+          <div class="accordion-body space-y-3">
+            <p class="leading-relaxed"><code class="font-mono text-zinc-200">IAMAllowedPrincipals</code> still holds <code class="font-mono text-zinc-200">ALL</code> on <code class="font-mono text-zinc-200">&lt;userid&gt;-keystone-db</code> or on <code class="font-mono text-zinc-200">employees</code>. The console calls that grant Super, and the checkbox that creates it on new objects is <strong class="text-zinc-200">Use only IAM access control</strong>. While the grant exists, Lake Formation defers to IAM and S3, so a column grant that hides <code class="font-mono text-zinc-200">salary</code> is never the grant Athena evaluates. Revoke <code class="font-mono text-zinc-200">IAM_ALLOWED_PRINCIPALS</code> on the database and on <code class="font-mono text-zinc-200">employees</code>, and clear the checkbox so the next table does not receive the grant again.</p>
+            <p class="rounded-lg border border-amber-900/40 bg-amber-950/20 p-3"><strong class="text-amber-300">Interviewer trap:</strong> Blaming the column list, the crawler, or Athena’s cache. The column grant can be perfect. <code class="font-mono text-zinc-200">IAMAllowedPrincipals</code> is a wider allow, and the wider allow wins.</p>
+          </div>
+        </details>
+
+        <details class="interview-accordion tone-hard">
+          <summary>
+            <span class="badge-hard">HARD</span>
+            <span>Your organization has 25 consumer AWS accounts and 400 governed tables across Bronze, Silver, and Gold tiers. Why is sharing tables via Named Resources an anti-pattern here, and how do you architect cross-account sharing cleanly?</span>
+          </summary>
+          <div class="accordion-body space-y-3">
+            <p class="leading-relaxed">A named-resource grant is one permission per table per account. 25 × 400 is 10,000 grants, and table 401 needs 25 more the day it is created. Grants drift. A renamed table orphans them. Use LF-Tag based access control. Attach LF-Tags such as <code class="font-mono text-zinc-200">tier=gold</code> and <code class="font-mono text-zinc-200">pii=false</code> to the databases and tables, and let new tables inherit those tags. Grant each consumer account <code class="font-mono text-zinc-200">SELECT</code> on the tag expression. Share the LF-Tag definitions through AWS RAM. Each consumer creates resource links in their own Glue catalog and queries the links. A new Gold, non-PII table is covered by the grant that already exists.</p>
+            <p class="leading-relaxed">The same pattern is what you would use for <code class="font-mono text-zinc-200">domain=retail</code> and <code class="font-mono text-zinc-200">sensitivity=non-pii</code>. RAM shares metadata. The producer prefix stays the only copy of the bytes.</p>
+            <p class="rounded-lg border border-rose-900/40 bg-rose-950/20 p-3"><strong class="text-rose-300">Interviewer trap:</strong> Offering to script the 10,000 named grants, or to replicate each table into 25 buckets. Replication copies data and copies the permission problem. Tags make the next table inherit the share.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-zinc-800 py-8 text-center text-xs text-zinc-600">
+  Week 5 · Day 2 · Lake Formation governance and cross-account sharing ·
+  <a href="Week05_Day01_Access_Troubleshooting_and_Icons.html" class="text-emerald-400 hover:text-emerald-300 font-medium">← Day 1</a>
+  ·
+  <a href="../Week_04/Day_04_Glue_Architecture_Catalog_and_Crawlers.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Glue Day 1</a>
+  ·
+  <a href="index.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Week 5 index</a>
+  ·
+  <a href="Week05_Day03_Toll_Payment_Ingestion.html" class="text-emerald-400 hover:text-emerald-300 font-medium">Day 3: Build the toll lake →</a>
+  <p class="mt-2 text-zinc-600">The catalog decides the cells. The temporary token reads the bytes.</p>
+</footer>
+
+<script>
+(function () {
+  const CLI_COLUMNS = [
+    'aws lakeformation grant-permissions \\',
+    '  --region ap-south-1 \\',
+    '  --principal DataLakePrincipalIdentifier=arn:aws:iam::${ACCOUNT_ID}:role/<userid>-analyst \\',
+    '  --permissions SELECT \\',
+    '  --resource \'{"TableWithColumns":{"DatabaseName":"<userid>-keystone-db","Name":"customers","ColumnNames":["customer_id","name","region","lifetime_value"]}}\''
+  ].join('\n');
+
+  const JSON_FILTER = [
+    '{',
+    '  "TableCatalogId": "<account-id>",',
+    '  "DatabaseName": "<userid>-keystone-db",',
+    '  "TableName": "customers",',
+    '  "Name": "<userid>-apac-only-filter",',
+    '  "RowFilter": {',
+    '    "FilterExpression": "region = \'APAC\'"',
+    '  },',
+    '  "ColumnWildcard": {',
+    '    "ExcludedColumnNames": ["email"]',
+    '  }',
+    '}'
+  ].join('\n');
+
+  const CLI_REGISTER = [
+    'aws lakeformation register-resource \\',
+    '  --region ap-south-1 \\',
+    '  --resource-arn arn:aws:s3:::aws-de-keystone-datasets/workspace/<userid>/curated/ \\',
+    '  --role-arn arn:aws:iam::${ACCOUNT_ID}:role/<userid>-lf-data-role \\',
+    '  --no-hybrid-access-enabled'
+  ].join('\n');
+
+  const SQL_SPECTRUM = [
+    'CREATE EXTERNAL SCHEMA "<userid>-spectrum"',
+    'FROM DATA CATALOG',
+    'DATABASE \'<userid>-keystone-db\'',
+    'REGION \'ap-south-1\'',
+    'IAM_ROLE \'arn:aws:iam::<account-id>:role/<userid>-redshift-spectrum-role\';'
+  ].join('\n');
+
+  const CLI_STEP1 = [
+    'ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)',
+    'LOCATION_ARN="arn:aws:s3:::aws-de-keystone-datasets/workspace/<userid>/curated/"',
+    '',
+    'cat > /tmp/<userid>-lf-trust.json << EOF',
+    '{',
+    '  "Version": "2012-10-17",',
+    '  "Statement": [{',
+    '    "Effect": "Allow",',
+    '    "Principal": {"Service": "lakeformation.amazonaws.com"},',
+    '    "Action": "sts:AssumeRole",',
+    '    "Condition": {"StringEquals": {"aws:SourceAccount": "${ACCOUNT_ID}"}}',
+    '  }]',
+    '}',
+    'EOF',
+    '',
+    'aws iam get-role --role-name <userid>-lf-data-role >/dev/null 2>&1 || \\',
+    'aws iam create-role \\',
+    '  --role-name <userid>-lf-data-role \\',
+    '  --permissions-boundary "arn:aws:iam::${ACCOUNT_ID}:policy/StudentDEBoundary" \\',
+    '  --tags Key=userid,Value=<userid> \\',
+    '  --assume-role-policy-document file:///tmp/<userid>-lf-trust.json',
+    '',
+    'cat > /tmp/<userid>-lf-data-s3.json << \'EOF\'',
+    '{',
+    '  "Version": "2012-10-17",',
+    '  "Statement": [',
+    '    {',
+    '      "Sid": "LocateBucket",',
+    '      "Effect": "Allow",',
+    '      "Action": "s3:GetBucketLocation",',
+    '      "Resource": "arn:aws:s3:::aws-de-keystone-datasets"',
+    '    },',
+    '    {',
+    '      "Sid": "ListCuratedPrefix",',
+    '      "Effect": "Allow",',
+    '      "Action": "s3:ListBucket",',
+    '      "Resource": "arn:aws:s3:::aws-de-keystone-datasets",',
+    '      "Condition": {"StringLike": {"s3:prefix": ["workspace/<userid>/curated", "workspace/<userid>/curated/*"]}}',
+    '    },',
+    '    {',
+    '      "Sid": "CuratedObjects",',
+    '      "Effect": "Allow",',
+    '      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],',
+    '      "Resource": "arn:aws:s3:::aws-de-keystone-datasets/workspace/<userid>/curated/*"',
+    '    }',
+    '  ]',
+    '}',
+    'EOF',
+    '',
+    'aws iam put-role-policy \\',
+    '  --role-name <userid>-lf-data-role \\',
+    '  --policy-name <userid>-lf-data-s3 \\',
+    '  --policy-document file:///tmp/<userid>-lf-data-s3.json',
+    '',
+    'cat > /tmp/<userid>-customers.csv << \'EOF\'',
+    'customer_id,name,region,lifetime_value,email,phone_number',
+    'C-1001,Asha Rao,APAC,1200.00,asha@example.com,+91-9000000001',
+    'C-1002,Diego Alvarez,AMER,800.00,diego@example.com,+1-555-0100',
+    'C-1003,Mei Chen,APAC,2100.00,mei@example.com,+65-80000002',
+    'C-1004,Lars Nielsen,EMEA,640.00,lars@example.com,+45-80000003',
+    'EOF',
+    '',
+    'aws s3 cp /tmp/<userid>-customers.csv \\',
+    '  "s3://aws-de-keystone-datasets/workspace/<userid>/curated/customers/customers.csv" \\',
+    '  --region ap-south-1',
+    '',
+    'cat > /tmp/<userid>-customers-table.json << \'EOF\'',
+    '{',
+    '  "Name": "customers",',
+    '  "TableType": "EXTERNAL_TABLE",',
+    '  "Parameters": {',
+    '    "classification": "csv",',
+    '    "skip.header.line.count": "1",',
+    '    "EXTERNAL": "TRUE"',
+    '  },',
+    '  "StorageDescriptor": {',
+    '    "Columns": [',
+    '      {"Name": "customer_id", "Type": "string"},',
+    '      {"Name": "name", "Type": "string"},',
+    '      {"Name": "region", "Type": "string"},',
+    '      {"Name": "lifetime_value", "Type": "double"},',
+    '      {"Name": "email", "Type": "string"},',
+    '      {"Name": "phone_number", "Type": "string"}',
+    '    ],',
+    '    "Location": "s3://aws-de-keystone-datasets/workspace/<userid>/curated/customers/",',
+    '    "InputFormat": "org.apache.hadoop.mapred.TextInputFormat",',
+    '    "OutputFormat": "org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat",',
+    '    "SerdeInfo": {',
+    '      "SerializationLibrary": "org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe",',
+    '      "Parameters": {"field.delim": ",", "serialization.format": ","}',
+    '    }',
+    '  }',
+    '}',
+    'EOF',
+    '',
+    'aws glue get-table --region ap-south-1 --database-name <userid>-keystone-db --name customers >/dev/null 2>&1 || \\',
+    'aws glue create-table \\',
+    '  --region ap-south-1 \\',
+    '  --database-name <userid>-keystone-db \\',
+    '  --table-input file:///tmp/<userid>-customers-table.json',
+    '',
+    'aws lakeformation describe-resource --region ap-south-1 --resource-arn "${LOCATION_ARN}" >/dev/null 2>&1 || \\',
+    'aws lakeformation register-resource \\',
+    '  --region ap-south-1 \\',
+    '  --resource-arn "${LOCATION_ARN}" \\',
+    '  --role-arn "arn:aws:iam::${ACCOUNT_ID}:role/<userid>-lf-data-role" \\',
+    '  --no-hybrid-access-enabled',
+    '',
+    'aws lakeformation revoke-permissions \\',
+    '  --region ap-south-1 \\',
+    '  --principal DataLakePrincipalIdentifier=IAM_ALLOWED_PRINCIPALS \\',
+    '  --permissions ALL \\',
+    '  --resource \'{"Table":{"DatabaseName":"<userid>-keystone-db","Name":"customers"}}\'',
+    '',
+    'aws lakeformation list-permissions \\',
+    '  --region ap-south-1 \\',
+    '  --resource \'{"Table":{"DatabaseName":"<userid>-keystone-db","Name":"customers"}}\''
+  ].join('\n');
+
+  const CLI_STEP2 = [
+    'ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)',
+    '# Same login as Step 3. For a separate role:',
+    '# ANALYST_ARN="arn:aws:iam::${ACCOUNT_ID}:role/<userid>-analyst"',
+    'ANALYST_ARN=$(aws sts get-caller-identity --query Arn --output text)',
+    '',
+    'cat > /tmp/<userid>-apac-filter.json << EOF',
+    '{',
+    '  "TableCatalogId": "${ACCOUNT_ID}",',
+    '  "DatabaseName": "<userid>-keystone-db",',
+    '  "TableName": "customers",',
+    '  "Name": "<userid>-apac-only-filter",',
+    '  "RowFilter": {"FilterExpression": "region = \'APAC\'"},',
+    '  "ColumnWildcard": {"ExcludedColumnNames": ["email"]}',
+    '}',
+    'EOF',
+    '',
+    'aws lakeformation create-data-cells-filter \\',
+    '  --region ap-south-1 \\',
+    '  --table-data file:///tmp/<userid>-apac-filter.json',
+    '',
+    'aws lakeformation grant-permissions \\',
+    '  --region ap-south-1 \\',
+    '  --principal DataLakePrincipalIdentifier="${ANALYST_ARN}" \\',
+    '  --permissions DESCRIBE \\',
+    '  --resource \'{"Database":{"Name":"<userid>-keystone-db"}}\'',
+    '',
+    'cat > /tmp/<userid>-apac-grant.json << EOF',
+    '{',
+    '  "DataCellsFilter": {',
+    '    "TableCatalogId": "${ACCOUNT_ID}",',
+    '    "DatabaseName": "<userid>-keystone-db",',
+    '    "TableName": "customers",',
+    '    "Name": "<userid>-apac-only-filter"',
+    '  }',
+    '}',
+    'EOF',
+    '',
+    'aws lakeformation grant-permissions \\',
+    '  --region ap-south-1 \\',
+    '  --principal DataLakePrincipalIdentifier="${ANALYST_ARN}" \\',
+    '  --permissions SELECT \\',
+    '  --resource file:///tmp/<userid>-apac-grant.json'
+  ].join('\n');
+
+  const SQL_ATHENA = 'SELECT * FROM "<userid>-keystone-db".customers LIMIT 10;';
+
+  const GOLD = '&lt;userid&gt;';
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function gold(html) {
+    return html.split(GOLD).join('<span class="var">' + GOLD + '</span>');
+  }
+
+  function highlightJson(raw) {
+    const esc = escapeHtml(raw);
+    return esc.replace(/"(?:\\.|[^"\\])*"(?:\s*:)?|\b(?:true|false|null)\b/g, (m) => {
+      if (m === 'true' || m === 'false' || m === 'null') return '<span class="tok-bool">' + m + '</span>';
+      const colon = m.match(/\s*:$/);
+      if (colon) return '<span class="tok-key">' + m.slice(0, m.length - colon[0].length) + '</span>' + colon[0];
+      return '<span class="tok-str">' + m + '</span>';
+    });
+  }
+
+  function highlightCli(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/^\s*#.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/(^|\s)(--[\w-]+)/g, '$1<span class="tok-flag">$2</span>');
+      t = t.replace(/^(aws)\b/, '<span class="tok-cmd">$1</span>');
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function highlightSql(raw) {
+    return escapeHtml(raw).split('\n').map((line) => {
+      const slots = [];
+      const ph = (html) => { const token = '\u0000' + slots.length + '\u0000'; slots.push(html); return token; };
+      let t = line.replace(/"(?:\\.|[^"\\])*"/g, (m) => ph('<span class="tok-key">' + m + '</span>'));
+      t = t.replace(/'(?:\\.|[^'\\])*'/g, (m) => ph('<span class="tok-str">' + m + '</span>'));
+      t = t.replace(/--.*$/, (m) => ph('<span class="tok-cmt">' + m + '</span>'));
+      t = t.replace(/\b(?:SELECT|FROM|WHERE|LIMIT|AND|OR|AS|CREATE|EXTERNAL|SCHEMA|DATABASE|REGION|IAM_ROLE|TABLE|INSERT|INTO|ALTER)\b/g, (m) => ph('<span class="tok-cmd">' + m + '</span>'));
+      for (let i = slots.length - 1; i >= 0; i -= 1) { t = t.split('\u0000' + i + '\u0000').join(slots[i]); }
+      return t;
+    }).join('\n');
+  }
+
+  function fill(id, raw, lang) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.raw = raw;
+    const html = lang === 'json' ? highlightJson(raw)
+      : lang === 'sql' ? highlightSql(raw)
+      : highlightCli(raw);
+    el.innerHTML = gold(html);
+  }
+
+  fill('cli-columns', CLI_COLUMNS, 'cli');
+  fill('json-filter', JSON_FILTER, 'json');
+  fill('cli-register', CLI_REGISTER, 'cli');
+  fill('sql-spectrum', SQL_SPECTRUM, 'sql');
+  fill('cli-step1', CLI_STEP1, 'cli');
+  fill('cli-step2', CLI_STEP2, 'cli');
+  fill('sql-athena', SQL_ATHENA, 'sql');
+
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = document.getElementById(btn.getAttribute('data-copy-from'));
+      const text = el ? (el.dataset.raw || el.textContent) : '';
+      const flash = (label) => {
+        btn.textContent = label;
+        btn.classList.toggle('is-copied', label === 'Copied!');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1400);
+      };
+      const fallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '0';
+        ta.style.top = '0';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+        ta.remove();
+        if (ok) { flash('Copied!'); return; }
+        if (el) {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        flash('Press Ctrl+C');
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => flash('Copied!')).catch(fallback);
+        return;
+      }
+      fallback();
+    });
+  });
+
+  const explored = new Set();
+  const CIRC = 94.2;
+  const modules = document.querySelectorAll('[data-module]');
+  const n = modules.length;
+  function bump(id) {
+    if (id) explored.add(id);
+    const pct = n ? Math.round((explored.size / n) * 100) : 0;
+    const pctEl = document.getElementById('progress-pct');
+    const ring = document.getElementById('progress-ring');
+    if (pctEl) pctEl.textContent = String(pct);
+    if (ring) ring.style.strokeDashoffset = String(CIRC - (CIRC * explored.size / Math.max(n, 1)));
+  }
+  modules.forEach((s) => {
+    new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) bump(s.id); });
+    }, { threshold: 0.12 }).observe(s);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 3 · Build a toll payment stream | KeystoneEduTech</title>
+<link rel="stylesheet" href="toll/lab.css">
+<script defer src="toll/lab.js"></script>
+</head>
+<body>
+<header><nav aria-label="Project"><a href="index.html">KeystoneEduTech / Week 05</a>
+<a href="#case" aria-current="page">Problem</a><a href="#architecture">Architecture</a><a href="#lab-console">Console</a><a href="#lab-cli">CLI</a>
+<a href="Week05_Day04_Toll_Reconciliation.html">Day 4</a><span aria-live="polite"></span></nav></header>
+<main>
+<section id="brief">
+  <div class="kicker">Toll lake · Part 1 of 3</div>
+  <h1>Did the driver pay twice?</h1>
+  <p class="lead">Fifteen toll plazas across <strong>Telangana</strong> and <strong>Andhra Pradesh</strong> share the same messy Excel “shift close” with Finance, Support, and Analytics — and none of them trust it. Start with the <a href="#case">problem statement</a>; then see the <a href="#architecture">capstone diagram</a>. Today you only build capture into S3; cleaning and access come on Days 4–5.</p>
+  <form method="get"><label>Keystone userid <input name="student" placeholder="e.g. abhila" pattern="[a-z][a-z0-9_]{0,30}" required></label><button>Fill in my names</button></form>
+  <noscript>Enable JavaScript for role commands and name substitution.</noscript>
+</section>
+
+<section id="case">
+  <div class="kicker">Problem — open the Excel samples first</div>
+  <h2>What Finance receives in their inbox</h2>
+  <p>Real teams do <strong>not</strong> send four tiny files per problem. Once per shift, the plaza manager emails Finance <strong>one attachment</strong>: an Excel “shift close” that already mixes clean rows, bad rows, and a summary at the top. Finance HQ may paste fifteen of those into a <strong>consolidated workbook</strong> — still in Excel, still wrong.</p>
+  <p>Open the top of any sample file first. You will see:</p>
+  <ul>
+    <li><strong>Counter amount total</strong> — what the lane counted / quoted on receipts</li>
+    <li><strong>Transaction amount total</strong> — what FASTag actually debited (₹0 when declined)</li>
+    <li><strong>Variance</strong> — counter minus transaction (should make Finance nervous)</li>
+    <li><strong>Revenue in email subject</strong> — the number the manager types in the email body (often still wrong)</li>
+  </ul>
+  <p>Detail rows below use <code>counter_amount</code>, <code>transaction_amount</code>, <code>tariff_amount</code>, and a free-text <code>mismatch_reason</code> column. Colours flag the messy lines; comments explain why.</p>
+  <p class="legend" style="display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0">
+    <span style="background:#FFF9C4;padding:.25rem .6rem;border-radius:6px">Yellow · duplicate receipt</span>
+    <span style="background:#FFE0B2;padding:.25rem .6rem;border-radius:6px">Orange · declined (transaction ₹0)</span>
+    <span style="background:#FFCDD2;padding:.25rem .6rem;border-radius:6px">Red · counter ≠ tariff</span>
+    <span style="background:#E1BEE7;padding:.25rem .6rem;border-radius:6px">Purple · unknown plaza</span>
+  </p>
+  <p>
+    <a href="toll/finance-email-samples.zip" download><strong>Download all plaza shift-close files (zip)</strong></a>
+    · <a href="toll/finance-email-samples/index.html" target="_blank" rel="noopener">Browse by city</a>
+    · Start with
+    <a href="toll/finance-email-samples/P01-Hyderabad/P01_Hyderabad_MorningClose_18Dec2026.xlsx" download>Hyderabad morning close</a>
+    · HQ view:
+    <a href="toll/finance-email-samples/HO_Finance_ConsolidatedInbox_18Dec2026.xlsx" download>consolidated inbox (5 tabs)</a>
+  </p>
+
+  <h3>Our 15 plazas (official price list covers every one)</h3>
+  <p>The producer draws plaza, vehicle and fee from this list (15 cities × 3 classes). It emits <strong>100–200 seeded passes per run</strong> across the network, still pinning the original teaching receipts at the start of <strong>run 1</strong> (including <strong>P99</strong> and a Warangal fee mismatch). Same <code>run</code> number → same data tomorrow.</p>
+  <table class="data-tbl" style="width:100%;border-collapse:collapse;font-size:.9rem">
+    <thead><tr>
+      <th style="padding:.4rem;border:1px solid var(--line)">ID</th>
+      <th style="padding:.4rem;border:1px solid var(--line)">City</th>
+      <th style="padding:.4rem;border:1px solid var(--line)">State</th>
+      <th style="padding:.4rem;border:1px solid var(--line)">Car / Bus / Truck (₹)</th>
+    </tr></thead>
+    <tbody>
+      <tr><td>P01</td><td>Hyderabad</td><td>Telangana</td><td>80 / 150 / 200</td></tr>
+      <tr><td>P02</td><td>Warangal</td><td>Telangana</td><td>90 / 160 / 210</td></tr>
+      <tr><td>P03</td><td>Nizamabad</td><td>Telangana</td><td>70 / 140 / 180</td></tr>
+      <tr><td>P04</td><td>Karimnagar</td><td>Telangana</td><td>85 / 155 / 205</td></tr>
+      <tr><td>P05</td><td>Khammam</td><td>Telangana</td><td>75 / 145 / 190</td></tr>
+      <tr><td>P06</td><td>Mahbubnagar</td><td>Telangana</td><td>72 / 142 / 185</td></tr>
+      <tr><td>P07</td><td>Nalgonda</td><td>Telangana</td><td>78 / 148 / 195</td></tr>
+      <tr><td>P08</td><td>Siddipet</td><td>Telangana</td><td>82 / 152 / 202</td></tr>
+      <tr><td>P09</td><td>Visakhapatnam</td><td>Andhra Pradesh</td><td>88 / 158 / 208</td></tr>
+      <tr><td>P10</td><td>Vijayawada</td><td>Andhra Pradesh</td><td>92 / 162 / 215</td></tr>
+      <tr><td>P11</td><td>Guntur</td><td>Andhra Pradesh</td><td>76 / 146 / 188</td></tr>
+      <tr><td>P12</td><td>Nellore</td><td>Andhra Pradesh</td><td>74 / 144 / 186</td></tr>
+      <tr><td>P13</td><td>Tirupati</td><td>Andhra Pradesh</td><td>86 / 156 / 203</td></tr>
+      <tr><td>P14</td><td>Kakinada</td><td>Andhra Pradesh</td><td>79 / 149 / 196</td></tr>
+      <tr><td>P15</td><td>Rajahmundry</td><td>Andhra Pradesh</td><td>81 / 151 / 201</td></tr>
+    </tbody>
+  </table>
+
+  <h3>The four mistakes (all in the same attachment)</h3>
+  <ol>
+    <li><strong>Retry ≠ new car.</strong> Yellow duplicate <code>receipt_id</code> — counter total counts two cars.</li>
+    <li><strong>Declined ≠ cash.</strong> Orange rows: <code>counter_amount</code> shows ₹80 but <code>transaction_amount</code> is ₹0.</li>
+    <li><strong>Wrong price.</strong> Red row: <code>counter_amount</code> ≠ <code>tariff_amount</code> even when PAID — see <a href="toll/tariffs.csv" download>tariffs.csv</a>.</li>
+    <li><strong>Unknown plaza + excuses.</strong> Purple row or <code>mismatch_reason</code> text — Finance still has to verify, not trust the note.</li>
+  </ol>
+  <p>The email says “total revenue = ₹X” using counter amounts. Day 4’s job is to replace that habit with rules on raw JSON. Lab run still lands as <code>fee</code> in S3 (= counter quote); reconciliation compares it to the tariff file and to <code>payment_status</code>.</p>
+
+  <h3>Problem summary — one spreadsheet, three teams</h3>
+  <p>There is no separate “clean” copy for each department. Plaza managers email the <strong>same shift-close Excel</strong> to head office; Finance forwards clips to others. Everyone inherits the yellow, orange, red and purple rows.</p>
+  <ul>
+    <li><strong>Finance</strong> needs closing totals they can sign off on, but counter totals, transaction totals and the number in the email subject rarely agree. They cannot tell PAID collections from declined FASTag attempts without opening every row.</li>
+    <li><strong>Customer support</strong> gets that same file when a driver calls about a <strong>duplicate debit</strong> or asks for a <strong>reversal</strong>. Agents search for a receipt ID, hope the yellow highlight means “retry” not “charged twice,” and paste amounts into a ticket — with no link to what the lane actually stored or what the bank settled.</li>
+    <li><strong>Analysts</strong> receive the consolidated inbox (or fifteen attachments) to study volume, revenue and tag health. They delete duplicates, hide declined rows, and rebuild pivots by plaza and vehicle class <strong>by hand</strong>. Each analyst keeps a different “cleaned” workbook, so leadership never compares the same numbers twice.</li>
+  </ul>
+  <p>Your capstone fixes this in stages: <strong>today</strong> — capture every pass as JSON in the lake plus upload the official <a href="toll/tariffs.csv" download>tariff list</a>; <strong>Day 4</strong> — rules and trusted Silver/Gold tables; <strong>Day 5</strong> — who may see which columns and cities. Next: the <a href="#architecture">architecture diagram</a> shows how those stages connect.</p>
+  <label class="check"><input type="checkbox">I opened at least one sample Excel and can explain why Finance, Support and Analytics all struggle with the same attachment.</label>
+
+  <details>
+    <summary>Lab JSON preview (after you replace Excel with AWS)</summary>
+    <pre>{
+  "receipt_id": "R001-0001",
+  "event_ts": "2026-12-18T08:00:00+05:30",
+  "plaza_id": "P01", "vehicle_class": "Car", "fee": 80,
+  "tag_status": "Active", "payment_status": "PAID",
+  "tag_id": "DEMO-TAG-01", "driver_full_name": "Demo Driver 1",
+  "driver_bank_account_num": "DEMO-BANK-01",
+  "driver_home_address": "Unit 1 Example Street"
+}</pre>
+    <p>Default test <code>{"run": 1}</code> sends <strong>151</strong> messages (150 trips + one retry of the first). Optional <code>{"run": 1, "count": 120}</code> if you want a smaller batch (100–200). Day 4 stories use <code>R001-0001</code> … <code>R001-0012</code> at the start of run 1.</p>
+  </details>
+</section>
+
+<section id="architecture">
+  <div class="kicker">End-to-end toll lake · three classes, one diagram</div>
+  <h2>Architecture block diagram</h2>
+  <p>This is the same sheet used on <a href="index.html">Week 05</a>, Day 4 and Day 5. Read it top to bottom: <strong>green arrows</strong> are data movement; <strong>purple dashed lines</strong> are catalog, workflow, or access decisions. The banner <strong>03 / CAPTURE EACH PASS</strong> is what you build in today’s lab.</p>
+  <figure>
+    <a href="toll/architecture.svg" target="_blank" rel="noopener" title="Open full-size diagram">
+      <img src="toll/architecture.svg" width="1160" height="760" alt="Toll lake architecture: scanner Lambda to SQS to ingest Lambda to S3 Bronze, with DLQ; then Glue crawler and job joining tariff CSV to produce review, Silver trip Parquet, Gold aggregates; Lake Formation and Athena for analyst versus regional support.">
+    </a>
+    <figcaption>Click to open the SVG in a new tab. Today you complete the top row plus <code>refdata/tariffs.csv</code> in your lake bucket (feeds the tariff box on Day 4).</figcaption>
+  </figure>
+  <p><strong>Medallion order:</strong> <code>Bronze</code> (raw JSON) → <code>Silver</code> (one clean row per accepted trip in <code>curated/trip_receipts/</code>) → <code>Gold</code> (daily PAID totals rolled up <em>from</em> Silver in <code>analytics/daily_totals/</code>). <code>review/</code> is a quarantine bucket for disputed rows — not a fourth medallion layer. Day 5 governance applies to <strong>Silver</strong>, where support looks up receipts.</p>
+
+  <h3>What the data engineer is trying to solve</h3>
+  <p>Spreadsheet chaos is the symptom. A data engineer replaces forwarded attachments with pipelines: capture events, hold reference rules, measure quality, publish metrics, and gate who can see which fields.</p>
+  <table class="data-tbl" style="width:100%;border-collapse:collapse;font-size:.88rem">
+    <thead><tr>
+      <th style="padding:.45rem;border:1px solid var(--line);text-align:left">Business / ops question</th>
+      <th style="padding:.45rem;border:1px solid var(--line);text-align:left">Data engineering activity</th>
+      <th style="padding:.45rem;border:1px solid var(--line);text-align:left">On the diagram / in AWS</th>
+      <th style="padding:.45rem;border:1px solid var(--line)">When</th>
+    </tr></thead>
+    <tbody>
+      <tr>
+        <td style="padding:.45rem;border:1px solid var(--line)">“Did we record every FASTag pass?”</td>
+        <td style="padding:.45rem;border:1px solid var(--line)"><strong>Ingestion</strong> — durable capture instead of email attachments</td>
+        <td style="padding:.45rem;border:1px solid var(--line)">Scanner Lambda → SQS → ingest Lambda → <strong>S3 Bronze</strong> (<code>raw/payments/</code>)</td>
+        <td style="padding:.45rem;border:1px solid var(--line);color:var(--mint)"><strong>Day 3 · today</strong></td>
+      </tr>
+      <tr>
+        <td style="padding:.45rem;border:1px solid var(--line)">“A lane retry must not vanish or block the night shift.”</td>
+        <td style="padding:.45rem;border:1px solid var(--line)"><strong>Streaming ops</strong> — buffer, retry, isolate poison messages</td>
+        <td style="padding:.45rem;border:1px solid var(--line)">SQS queue, visibility timeout, <strong>DLQ</strong>, partial batch failures on ingest</td>
+        <td style="padding:.45rem;border:1px solid var(--line);color:var(--mint)"><strong>Day 3 · today</strong></td>
+      </tr>
+      <tr>
+        <td style="padding:.45rem;border:1px solid var(--line)">“What is the official toll for Warangal + Car?”</td>
+        <td style="padding:.45rem;border:1px solid var(--line)"><strong>Reference data</strong> — static contract file, separate from events</td>
+        <td style="padding:.45rem;border:1px solid var(--line)"><strong>S3 refdata</strong> · <code>tariffs.csv</code> (45 rows for 15 plazas)</td>
+        <td style="padding:.45rem;border:1px solid var(--line);color:var(--mint)">Day 3 upload · Day 4 join</td>
+      </tr>
+      <tr>
+        <td style="padding:.45rem;border:1px solid var(--line)">“Can we query the JSON without opening S3 by hand?”</td>
+        <td style="padding:.45rem;border:1px solid var(--line)"><strong>Discovery</strong> — catalog schema for analysts and jobs</td>
+        <td style="padding:.45rem;border:1px solid var(--line)">Glue <strong>crawler</strong> → <code>payments</code> table</td>
+        <td style="padding:.45rem;border:1px solid var(--line)">Day 4</td>
+      </tr>
+      <tr>
+        <td style="padding:.45rem;border:1px solid var(--line)">“Duplicate receipt, wrong fee, fake plaza, declined tag — which rows count?”</td>
+        <td style="padding:.45rem;border:1px solid var(--line)"><strong>Reconciliation / DQ</strong> — rules, dedupe, quarantine</td>
+        <td style="padding:.45rem;border:1px solid var(--line)">Glue <strong>PySpark</strong> job → <strong>review</strong> vs <strong>Silver</strong></td>
+        <td style="padding:.45rem;border:1px solid var(--line)">Day 4</td>
+      </tr>
+      <tr>
+        <td style="padding:.45rem;border:1px solid var(--line)">“How much did we actually collect today (PAID only)?”</td>
+        <td style="padding:.45rem;border:1px solid var(--line)"><strong>Curated analytics</strong> — trusted aggregates for Finance</td>
+        <td style="padding:.45rem;border:1px solid var(--line)"><strong>S3 Gold</strong> · <code>analytics/daily_totals/</code></td>
+        <td style="padding:.45rem;border:1px solid var(--line)">Day 4</td>
+      </tr>
+      <tr>
+        <td style="padding:.45rem;border:1px solid var(--line)">“Support may look up R001-03 for Hyderabad — not bank details or other cities.”</td>
+        <td style="padding:.45rem;border:1px solid var(--line)"><strong>Governance</strong> — column and row-level access</td>
+        <td style="padding:.45rem;border:1px solid var(--line)"><strong>Lake Formation</strong> + Athena workgroups</td>
+        <td style="padding:.45rem;border:1px solid var(--line)">Day 5</td>
+      </tr>
+    </tbody>
+  </table>
+  <p><strong>Today’s scope:</strong> you are not joining tariffs, not running Glue, and not locking down Athena. You are proving that every scanner message lands as immutable JSON in <code>s3://STUDENT-keystone-toll-lake/raw/payments/</code> while the official price list waits in <code>refdata/</code> for tomorrow’s reconciliation job.</p>
+  <label class="check"><input type="checkbox">I can trace one receipt from the scanner box through the queue to Bronze on the diagram.</label>
+</section>
+
+<section id="lab-console" class="lab-part">
+  <div class="kicker">Part 1 · AWS Console · Mumbai (ap-south-1)</div>
+  <h2>Build the capture pipe in the console</h2>
+  <p>Replace <code>STUDENT</code> with your userid (example bucket: <code>abhila-keystone-toll-lake</code>). Region must stay <strong>Asia Pacific (Mumbai)</strong>.</p>
+
+  <h3>A · Create your toll lake bucket and upload reference data</h3>
+  <ol>
+    <li><strong>S3</strong> → <strong>Create bucket</strong>.</li>
+    <li>Bucket name <code>STUDENT-keystone-toll-lake</code> (must be globally unique; use your userid).</li>
+    <li>AWS Region <strong>ap-south-1</strong>. Leave <strong>Block all public access</strong> on.</li>
+    <li>Create bucket → open it → <strong>Create folder</strong> named <code>refdata</code>.</li>
+    <li>Open <code>refdata/</code> → <strong>Upload</strong> → add the full <a href="toll/tariffs.csv" download>tariffs.csv</a> (45 data rows, includes <code>state</code>).</li>
+    <li>Confirm object key <code>refdata/tariffs.csv</code>.</li>
+  </ol>
+  <p>Later today the ingest Lambda will create <code>raw/payments/</code> in this same bucket when messages land.</p>
+  <label class="check"><input type="checkbox">Bucket exists; Warangal (P02) Car = ₹90 in <code>refdata/tariffs.csv</code>.</label>
+
+  <h3>B · SQS queue and dead-letter queue</h3>
+  <ol>
+    <li><strong>SQS</strong> → <strong>Create queue</strong> → type <strong>Standard</strong>.</li>
+    <li>Create the DLQ first, then the main queue with redrive — values in the copy sheet below.</li>
+    <li>After create, copy <strong>URL</strong> and <strong>ARN</strong> from the main queue (producer env + ingest trigger).</li>
+  </ol>
+  <div class="paste-panel">
+    <p class="hint">In the console, match these names and numbers. Paste the redrive JSON only if the UI asks for advanced JSON.</p>
+    <p class="paste-label">Queue names, retention, visibility, redrive</p>
+    <pre data-sqs-sheet>Enable JavaScript for your personalized SQS copy sheet.</pre>
+  </div>
+  <label class="check"><input type="checkbox">Main queue shows a redrive policy to your DLQ.</label>
+
+  <h3>C · Producer Lambda (scanner simulator)</h3>
+  <ol>
+    <li><strong>IAM</strong> → <strong>Roles</strong> → <strong>Create role</strong> → trusted entity <strong>Lambda</strong>. Use the role fields and JSON below.</li>
+    <li>On the role → <strong>Add permissions</strong> → <strong>Create inline policy</strong> → JSON tab → paste the inline policy.</li>
+    <li><strong>Lambda</strong> → <strong>Create function</strong> → settings sheet below · <strong>Use an existing role</strong> → producer role.</li>
+    <li>Code → replace <code>lambda_function.py</code> with the full script below → <strong>Deploy</strong>.</li>
+    <li>Test → paste test event → run once. Default: expect <code>sent: 151</code>, <code>unique: 150</code> (batched to SQS). Do not poll-receive from the queue.</li>
+  </ol>
+  <div class="paste-panel">
+    <p class="hint">IAM → Roles → Create role. On “Add permissions”, skip attaching AWS managed policies — use inline JSON only after the role exists.</p>
+    <p class="paste-label">Role names, boundary, tag</p>
+    <pre data-role-meta="producer">Enable JavaScript for role metadata.</pre>
+    <p class="paste-label">Trust policy (Trust relationships → Edit trust policy → JSON)</p>
+    <pre data-iam-trust="producer">Enable JavaScript for trust policy JSON.</pre>
+    <p class="paste-label">Inline policy (Permissions → Add permissions → Create inline policy → JSON)</p>
+    <pre data-iam-policy="producer">Enable JavaScript for inline policy JSON.</pre>
+    <p class="paste-label">Lambda console settings</p>
+    <pre data-lambda-settings="producer">Enable JavaScript for Lambda settings.</pre>
+    <p class="paste-label">Test event JSON</p>
+    <pre data-test-event="producer">{"run": 1}</pre>
+    <p class="paste-label">Full <code>lambda_function.py</code> — open <a href="toll/producer.py" download>producer.py</a>, paste into the Lambda editor, Deploy. ~100 lines: tariff list, seeded random passes, SQS batch send.</p>
+  </div>
+  <label class="check"><input type="checkbox">After test, queue depth matches <code>sent</code> in the response (151 by default) until ingest drains it.</label>
+
+  <h3>D · Ingest Lambda and SQS trigger</h3>
+  <ol>
+    <li>Create <code>STUDENT-toll-ingest-role</code> with the same trust, boundary, tag pattern as step C.</li>
+    <li>Paste the ingest inline policy JSON. Create function with settings below and deploy the ingest script.</li>
+    <li><strong>Add trigger</strong> → SQS with batch size 5 and <strong>Report batch item failures</strong> enabled.</li>
+    <li>When the queue drains: <strong>S3</strong> → <code>raw/payments/</code> should list one JSON object per message (151 by default).</li>
+  </ol>
+  <aside><strong>Queue policy vs ingest role.</strong> Step B only sets redrive and visibility on the main queue — you do not paste a Lambda access policy there yet. The ingest inline policy (below) is required: it lets the <em>function role</em> call <code>ReceiveMessage</code>, <code>DeleteMessage</code>, and <code>GetQueueAttributes</code> on your queue ARN. Lambda also needs permission on the <em>queue resource</em> so the service can poll for you; in the same account that statement is usually added automatically when you save the SQS trigger (event source mapping). After step 3, open the main queue → <strong>Access policy</strong> and confirm a <code>lambda.amazonaws.com</code> entry references your ingest function. If the trigger fails on resource policy, fix the mapping first — do not grant readers broad SQS access as a workaround.</aside>
+  <div class="paste-panel">
+    <p class="hint">Ingest must write only under <code>raw/payments/</code> in your lake bucket and read from your main queue ARN.</p>
+    <p class="paste-label">Role names, boundary, tag</p>
+    <pre data-role-meta="ingest">Enable JavaScript for role metadata.</pre>
+    <p class="paste-label">Trust policy JSON</p>
+    <pre data-iam-trust="ingest">Enable JavaScript for trust policy JSON.</pre>
+    <p class="paste-label">Inline policy JSON</p>
+    <pre data-iam-policy="ingest">Enable JavaScript for inline policy JSON.</pre>
+    <p class="paste-label">Lambda settings + SQS trigger</p>
+    <pre data-lambda-settings="ingest">Enable JavaScript for Lambda and trigger settings.</pre>
+    <p class="paste-label">Full <code>lambda_function.py</code> (<a href="toll/ingest.py" download>download</a> backup)</p>
+    <pre class="lambda-inline">"""SQS event source mapping must enable ReportBatchItemFailures."""
+import json
+import os
+import re
+from datetime import datetime, timedelta
+
+import boto3
+
+TEXT = {
+    "receipt_id", "event_ts", "plaza_id", "vehicle_class", "tag_status",
+    "payment_status", "tag_id", "driver_full_name", "driver_bank_account_num",
+    "driver_home_address",
+}
+
+
+def validate(body):
+    row = json.loads(body)
+    if not isinstance(row, dict) or set(row) != TEXT | {"fee"}:
+        raise ValueError("Wrong receipt shape")
+    if not all(isinstance(row[k], str) and row[k].strip() for k in TEXT):
+        raise ValueError("Missing text")
+    if type(row["fee"]) is not int or not 0 &lt; row["fee"] &lt;= 100000:
+        raise ValueError("Expected whole rupees")
+    if not re.fullmatch(r"R\d{3}-\d{2}", row["receipt_id"]):
+        raise ValueError("Bad receipt ID")
+    if datetime.fromisoformat(row["event_ts"]).utcoffset() != timedelta(hours=5, minutes=30):
+        raise ValueError("Expected local time with +05:30")
+    if row["tag_status"] not in ("Active", "Invalid", "Expired"):
+        raise ValueError("Bad tag status")
+    if row["payment_status"] not in ("PAID", "DECLINED"):
+        raise ValueError("Bad payment status")
+    return row  # An unknown plaza is still valid JSON. Glue decides its fate.
+
+
+def lambda_handler(event, context):
+    s3 = boto3.client("s3")
+    user = os.environ["USERID"]
+    bucket = os.environ.get("TOLL_BUCKET", f"{user}-keystone-toll-lake")
+    failures = []
+    for message in event["Records"]:
+        mid = message["messageId"]
+        try:
+            row = validate(message["body"])
+            # SQS redelivery rewrites this key. A scanner retry has a new message ID.
+            s3.put_object(
+                Bucket=bucket, Key=f"raw/payments/{mid}.json",
+                Body=(json.dumps(row) + "\n").encode(), ContentType="application/json",
+            )
+            print("landed", mid, row["receipt_id"])
+        except Exception as exc:
+            # Keep the message body (including synthetic private fields) out of logs.
+            print("retry", mid, type(exc).__name__)
+            failures.append({"itemIdentifier": mid})
+    return {"batchItemFailures": failures}</pre>
+  </div>
+  <label class="check"><input type="checkbox">Queue empty; object count in <code>s3://STUDENT-keystone-toll-lake/raw/payments/</code> matches producer <code>sent</code>.</label>
+
+  <h3>E · Finish</h3>
+  <p>Save bucket name, queue ARN, and note duplicate receipt <code>R001-0001</code> in logs for Day 4. Optional homework: send a broken JSON message to test the DLQ (see Part 2).</p>
+  <label class="check"><input type="checkbox">I built the same pipeline using the console.</label>
+</section>
+
+<section id="lab-cli" class="lab-part">
+  <div class="kicker">Part 2 · AWS CLI · same steps, runnable in CloudShell</div>
+  <h2>Mirror Part 1 with commands</h2>
+  <p>Run in <strong>CloudShell</strong> (Bash), region <code>ap-south-1</code>. Set your userid once:</p>
+  <pre>export USERID=STUDENT
+export AWS_DEFAULT_REGION=ap-south-1
+export ACCOUNT_ID=275214305800
+export LAKE_BUCKET=${USERID}-keystone-toll-lake</pre>
+
+  <h3>A · Bucket and <code>refdata/tariffs.csv</code></h3>
+  <pre>aws s3api create-bucket --bucket "$LAKE_BUCKET" --region ap-south-1 \
+  --create-bucket-configuration LocationConstraint=ap-south-1
+
+aws s3 cp toll/tariffs.csv "s3://${LAKE_BUCKET}/refdata/tariffs.csv"
+aws s3 ls "s3://${LAKE_BUCKET}/refdata/"</pre>
+  <p>Upload <a href="toll/tariffs.csv" download>tariffs.csv</a> from your machine if CloudShell does not have the repo: use S3 console upload or CloudShell <strong>Upload file</strong>, then <code>aws s3 cp tariffs.csv s3://...</code></p>
+
+  <h3>B · SQS DLQ and main queue</h3>
+  <pre>aws sqs create-queue --queue-name "${USERID}-toll-receipts-dlq" \
+  --attributes MessageRetentionPeriod=1209600
+
+DLQ_URL=$(aws sqs get-queue-url --queue-name "${USERID}-toll-receipts-dlq" --query QueueUrl --output text)
+DLQ_ARN=$(aws sqs get-queue-attributes --queue-url "$DLQ_URL" \
+  --attribute-names QueueArn --query Attributes.QueueArn --output text)
+
+aws sqs create-queue --queue-name "${USERID}-toll-receipts-queue" \
+  --attributes VisibilityTimeout=90,RedrivePolicy="{\"deadLetterTargetArn\":\"${DLQ_ARN}\",\"maxReceiveCount\":\"5\"}"
+
+QUEUE_URL=$(aws sqs get-queue-url --queue-name "${USERID}-toll-receipts-queue" --query QueueUrl --output text)
+QUEUE_ARN=$(aws sqs get-queue-attributes --queue-url "$QUEUE_URL" \
+  --attribute-names QueueArn --query Attributes.QueueArn --output text)
+echo "$QUEUE_URL"
+echo "$QUEUE_ARN"</pre>
+
+  <h3>C · Producer IAM role and Lambda</h3>
+  <pre data-role="producer">Enable JavaScript to display this role.</pre>
+  <pre>mkdir -p /tmp/toll-producer &amp;&amp; cp producer.py /tmp/toll-producer/lambda_function.py
+cd /tmp/toll-producer &amp;&amp; zip -q /tmp/toll-producer.zip lambda_function.py
+
+aws lambda create-function \
+  --function-name "${USERID}-toll-producer" \
+  --runtime python3.13 --handler lambda_function.lambda_handler \
+  --role "arn:aws:iam::${ACCOUNT_ID}:role/${USERID}-toll-producer-role" \
+  --zip-file fileb:///tmp/toll-producer.zip \
+  --timeout 60 --memory-size 128 \
+  --environment "Variables={QUEUE_URL=${QUEUE_URL}}"
+
+aws lambda invoke --function-name "${USERID}-toll-producer" \
+  --payload '{"run":1}' /tmp/out.json &amp;&amp; cat /tmp/out.json</pre>
+  <p>Download <a href="toll/producer.py" download>producer.py</a> into CloudShell before zipping, or paste the file there.</p>
+
+  <h3>D · Ingest IAM role, Lambda, and event source mapping</h3>
+  <pre data-role="ingest">Enable JavaScript to display this role.</pre>
+  <pre>mkdir -p /tmp/toll-ingest &amp;&amp; cp ingest.py /tmp/toll-ingest/lambda_function.py
+cd /tmp/toll-ingest &amp;&amp; zip -q /tmp/toll-ingest.zip lambda_function.py
+
+aws lambda create-function \
+  --function-name "${USERID}-toll-raw-ingest-lambda" \
+  --runtime python3.13 --handler lambda_function.lambda_handler \
+  --role "arn:aws:iam::${ACCOUNT_ID}:role/${USERID}-toll-ingest-role" \
+  --zip-file fileb:///tmp/toll-ingest.zip \
+  --timeout 15 --memory-size 128 \
+  --environment "Variables={USERID=${USERID},TOLL_BUCKET=${LAKE_BUCKET}}"
+
+aws lambda create-event-source-mapping \
+  --function-name "${USERID}-toll-raw-ingest-lambda" \
+  --event-source-arn "$QUEUE_ARN" \
+  --batch-size 5 --maximum-batching-window-in-seconds 0 \
+  --function-response-types ReportBatchItemFailures --enabled
+
+aws s3 ls "s3://${LAKE_BUCKET}/raw/payments/" --summarize</pre>
+
+  <h3>E · Verify and optional DLQ test</h3>
+  <pre>aws sqs get-queue-attributes --queue-url "$QUEUE_URL" \
+  --attribute-names ApproximateNumberOfMessages,ApproximateNumberOfMessagesNotVisible
+
+aws s3 ls "s3://${LAKE_BUCKET}/raw/payments/" | wc -l</pre>
+  <details><summary>Optional · broken message to DLQ</summary>
+    <pre>aws sqs send-message --queue-url "$QUEUE_URL" \
+  --message-body '{"receipt_id":"broken"}'</pre>
+  </details>
+  <label class="check"><input type="checkbox">CLI path: 13 objects in <code>raw/payments/</code>; same architecture as Part 1.</label>
+</section>
+</main>
+<footer><a href="Week05_Day02_AWS_Lake_Formation_Governance.html">← Day 2</a><a href="Week05_Day04_Toll_Reconciliation.html">Day 4 →</a></footer>
+</body>
+</html>
